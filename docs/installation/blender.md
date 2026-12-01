@@ -15,5 +15,9 @@ Install the shared wrapper from [scripts/studio-shell/BLENDER](../../scripts/stu
 
 Use a GPU desktop for interactive 3D. Verify viewport orbit, save/reopen a shared project and launch on a replacement. Historical replacement launch and smooth viewport operation were reported successful. Roll back by selecting the prior version in current, after closing Blender.
 
+## OpenCode application control
+
+See [MCP installation](mcp.md#blender) to install the shared bridge and matching addon. `BLENDER` enables it for the launched session without saving preferences; existing local addon files are preserved. Use the wrapper from the menu or terminal for automatic activation. Real MCP control acceptance is tracked separately from the historical GUI checks above.
+
 
 [Installation index](README.md) · [Shared menu and shell setup](../shared-applications.md)

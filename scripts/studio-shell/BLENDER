@@ -1,2 +1,7 @@
 #!/bin/sh
+prepare=/studio/apps/mcp/blender/blender-prepare.py
+if [ -f "$prepare" ] && [ -f /studio/apps/mcp/blender/current/addon.py ]; then
+    export BLENDERMCP_NO_UPDATE_CHECK=1
+    exec /studio/apps/blender/current/blender --python "$prepare" "$@"
+fi
 exec /studio/apps/blender/current/blender "$@"

@@ -11,6 +11,7 @@ This is the operator entry point for shared GUI and developer applications on Ub
 | Ollama | [Server, shared models and Modelfiles](ollama.md) |
 | OpenCode | [Shared configuration and Ollama discovery](opencode.md) |
 | DaVinci Resolve | [GPU, local setup and backups](davinci-resolve.md) |
+| MCP application control | [Blender, ComfyUI and Unity through OpenCode/Ollama](mcp.md) |
 
 ## Shared installation pattern
 

@@ -3,11 +3,13 @@ set -eu
 config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
 if [ ! -e "$config_dir/opencode.json" ] && [ ! -L "$config_dir/opencode.json" ] &&
    [ ! -e "$config_dir/opencode.jsonc" ] && [ ! -L "$config_dir/opencode.jsonc" ]; then
-  test -r /studio/apps/opencode/config/opencode.json || {
+  shared=/studio/apps/opencode/config/opencode.json
+  if [ ! -r "$shared" ] && [ -r "${shared}c" ]; then shared="${shared}c"; fi
+  test -r "$shared" || {
     echo 'Shared OpenCode settings are missing: /studio/apps/opencode/config/opencode.json' >&2
     exit 1
   }
   mkdir -p "$config_dir"
-  ln -s /studio/apps/opencode/config/opencode.json "$config_dir/opencode.json"
+  ln -s "$shared" "$config_dir/$(basename "$shared")"
 fi
 exec /studio/apps/opencode/current/opencode "$@"
