@@ -83,6 +83,27 @@ class McpInstallerTests(unittest.TestCase):
         self.assertFalse(list(self.studio.rglob("*.before-studio-mcp.*")))
         self.assertFalse((self.studio / "bin/OPENCODE").exists())
 
+    def test_sole_nested_shared_config_is_preserved_before_seeding_or_install(self):
+        self.config.unlink()
+        for name in ("opencode.json", "opencode.jsonc"):
+            with self.subTest(name=name):
+                nested = self.config.parent / ".opencode" / name
+                nested.parent.mkdir(exist_ok=True)
+                content = b'{"model":"custom/model","mcp":{"servers":{}}}\n'
+                nested.write_bytes(content)
+                before = nested.stat()
+                result = self.invoke()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("nested shared OpenCode config", result.stderr)
+                self.assertEqual(nested.read_bytes(), content)
+                self.assertEqual(nested.stat().st_mtime_ns, before.st_mtime_ns)
+                self.assertFalse(self.config.exists())
+                self.assertEqual(self.calls(), [])
+                self.assertFalse(list(self.studio.rglob("*.before-studio-mcp.*")))
+                self.assertFalse((self.studio / "bin/OPENCODE").exists())
+                self.assertFalse(self.target.exists())
+                nested.unlink()
+
     def test_inactive_install_failure_keeps_previous_current(self):
         old = self.target.parent / "old"
         old.mkdir(parents=True)

@@ -38,6 +38,11 @@ for config in "${configs[@]}"; do
     if [[ -e $file ]]; then count=$((count + 1)); fi
   done
   [[ $count -le 1 ]] || { echo "Resolve competing OpenCode configs in $config first." >&2; exit 1; }
+  if [[ $config == /studio/apps/opencode/config &&
+        ( -e $config/.opencode/opencode.json || -e $config/.opencode/opencode.jsonc ) ]]; then
+    echo "Preserved nested shared OpenCode config in $config/.opencode; use a root opencode.json or opencode.jsonc." >&2
+    exit 1
+  fi
 done
 for config in "${configs[@]}"; do
   for file in "$config"/opencode.json{,c} "$config"/.opencode/opencode.json{,c}; do
