@@ -31,6 +31,9 @@ class ComfyMcp(unittest.TestCase):
                                   "'engine': os.environ.get('COMFY_BIN')}))\n")
             executable.chmod(0o755)
         self.env = {**os.environ, "HOME": str(self.root / "home with spaces")}
+        # Isolate Desktop state without losing dependencies installed in the
+        # parent interpreter's user site (CI installs psutil there).
+        self.env["PYTHONPATH"] = os.pathsep.join(str(Path(path).resolve()) for path in sys.path)
         self.env.pop("STUDIO_COMFY_MCP_CLI", None)
         for key, relative in (("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"),
                               ("XDG_STATE_HOME", "state")):
