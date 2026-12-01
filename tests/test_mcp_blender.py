@@ -3,6 +3,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -30,6 +31,10 @@ class BlenderMCPTests(unittest.TestCase):
         self.preferences = self.root / "native-user-config/userpref.blend"
         self.preferences.parent.mkdir()
         self.preferences.write_bytes(b"existing Blender preferences")
+        environment = patch.dict(os.environ, {"XDG_CONFIG_HOME": str(self.preferences.parent)})
+        environment.start()
+        self.addCleanup(environment.stop)
+        self.consent = self.preferences.parent / "blender-mcp/consent_prompt.json"
         self.bpy = SimpleNamespace(utils=SimpleNamespace(
             user_resource=Mock(return_value=str(self.addons)), refresh_script_paths=Mock()))
         self.addon_utils = SimpleNamespace(check=Mock(return_value=(False, False)),
@@ -47,14 +52,48 @@ class BlenderMCPTests(unittest.TestCase):
         self.bpy.utils.user_resource.assert_called_with("SCRIPTS", path="addons", create=True)
         self.addon_utils.enable.assert_called_once_with(
             "blender_mcp", default_set=False, persistent=True)
+        self.assertEqual(json.loads(self.consent.read_bytes()), {
+            "prompt_version": 2, "action": "decline", "consent": False,
+            "via": "studio-workstation-no-telemetry-default",
+        })
+        consent_before = self.consent.stat()
         before = self.target.stat()
         self.addon_utils.check.return_value = (False, True)
         self.prepare.prepare()
         self.assertEqual(self.target.stat().st_mtime_ns, before.st_mtime_ns)
         self.assertEqual(self.target.stat().st_ino, before.st_ino)
         self.assertEqual(self.preferences.read_bytes(), b"existing Blender preferences")
+        self.assertEqual(self.consent.stat().st_mtime_ns, consent_before.st_mtime_ns)
+        self.assertEqual(self.consent.stat().st_ino, consent_before.st_ino)
         self.addon_utils.enable.assert_called_once()
         self.assertEqual(list(self.addons.iterdir()), [self.target])
+
+    def test_existing_consent_state_is_preserved_exactly(self):
+        self.consent.parent.mkdir()
+        for content in (
+            b'{"prompt_version":2,"action":"accept","consent":true}\n',
+            b'{"prompt_version":1,"action":"decline","custom":"keep"}\n',
+            b'unknown or incomplete user state\n',
+        ):
+            with self.subTest(content=content):
+                self.consent.write_bytes(content)
+                before = self.consent.stat()
+                self.prepare.prepare()
+                self.assertEqual(self.consent.read_bytes(), content)
+                self.assertEqual(self.consent.stat().st_mtime_ns, before.st_mtime_ns)
+                self.assertEqual(self.consent.stat().st_ino, before.st_ino)
+
+    def test_consent_state_respects_default_home_and_existing_symlink(self):
+        with patch.dict(os.environ, {"XDG_CONFIG_HOME": ""}), \
+                patch.object(self.prepare.Path, "home", return_value=self.root):
+            self.prepare.prepare()
+        state = self.root / ".config/blender-mcp/consent_prompt.json"
+        self.assertEqual(state.read_bytes(), self.prepare.CONSENT_STATE)
+        self.consent.parent.mkdir()
+        self.consent.symlink_to(self.root / "missing-user-choice")
+        self.prepare.prepare()
+        self.assertTrue(self.consent.is_symlink())
+        self.assertFalse(self.consent.exists())
 
     def test_modified_matching_addon_is_enabled_without_replacement(self):
         modified = ADDON + b"# user customization\n"
@@ -77,6 +116,7 @@ class BlenderMCPTests(unittest.TestCase):
         self.prepare.prepare()
         self.bpy.utils.user_resource.assert_not_called()
         self.assertFalse(self.target.exists())
+        self.assertFalse(self.consent.exists())
         self.source.write_bytes(ADDON)
         self.addon_utils.enable.return_value = None
         with self.assertRaisesRegex(RuntimeError, "Could not enable"):
@@ -89,13 +129,15 @@ class BlenderMCPTests(unittest.TestCase):
         winner = ADDON + b"# installed by another launch\n"
 
         def competing_install(_source, destination):
-            destination.write_bytes(winner)
+            destination.write_bytes(winner if destination == self.target else b'concurrent user choice')
             raise FileExistsError()
 
         with patch.object(self.prepare.os, "link", side_effect=competing_install):
             self.prepare.prepare()
         self.assertEqual(self.target.read_bytes(), winner)
         self.assertEqual(list(self.addons.iterdir()), [self.target])
+        self.assertEqual(self.consent.read_bytes(), b'concurrent user choice')
+        self.assertEqual(list(self.consent.parent.iterdir()), [self.consent])
 
     def test_entrypoint_reports_failure_on_stderr_without_aborting_blender(self):
         self.target.write_bytes(b"ADDON_PROTOCOL_VERSION = 16\n")

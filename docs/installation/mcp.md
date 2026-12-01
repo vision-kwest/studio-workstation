@@ -79,6 +79,8 @@ The GUI addon listens on loopback port `9876`. Start with scene inspection, then
 
 Telemetry is disabled in the MCP process. The wrapper suppresses addon update checks so package and addon versions stay paired. Optional external asset and generation services are not part of the local control installation.
 
+Version 2.4.0 still asks for telemetry consent when collection is disabled. The helper seeds its native `blender-mcp/consent_prompt.json` opt-out record under the user's XDG config directory only when missing, so unattended OpenCode runs can finish. Every existing choice or state file is preserved. Run Blender and its MCP server as the same user with matching HOME/XDG paths. This uses the pinned package's consent format; recheck that contract when updating the package.
+
 ## ComfyUI
 
 Launch the selected shared installation through Desktop and wait until its backend is ready:
