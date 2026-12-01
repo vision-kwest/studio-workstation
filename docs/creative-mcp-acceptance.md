@@ -2,13 +2,13 @@
 
 Evidence collected on **2026-12-01 UTC** for [PR #185](https://github.com/vision-kwest/studio-workstation/pull/185), based on main `e4d2403aa720432b61243021247ce5c35c8dc565`. See the [operator guide](installation/mcp.md) for installation and rollback.
 
-**Blender and ComfyUI control passed on the existing GPU workstation. Unity configuration and MCP initialization passed, but Editor authoring is blocked by `LICENSE_NOT_ACTIVE`.** The PR remains draft until that authoring gate can be completed. A new EC2 host, an EC2 reboot after installation, and a logged-in DCV desktop were not tested in this run.
+**Blender, ComfyUI and Unity Editor control passed on the existing GPU workstation.** The user activated Unity and opened the prepared project for the follow-up, which completed scene creation, save, reopen and independent transform readback. Post-stop/start operational recovery and retained-artifact integrity checks also passed. Replacement EC2 provisioning remains untested; the earlier fresh HOME/XDG checks used the same host.
 
 ## Scope and actual runtime
 
 The bounded live run used the existing `art2` instance `i-00f6a914fa1c325c0` in `us-east-1`, a `g4dn.2xlarge` with a Tesla T4. Only one workstation ran. Commands executed as the ordinary `workstation` user. `/studio` resolved to the existing writable NFS4 shared mount at `/opt/studio/packages/shared`.
 
-The desktop was at its logged-out greeter. GUI applications ran on a temporary authenticated Xvfb display. This exercises real Blender, Comfy Desktop, GPU inference and their MCP connections; it does not establish a successful human DCV login. The native `xvfb` test dependency was installed on this host. Base provisioning, DCV, IAM and security groups were unchanged.
+During the initial run, the desktop was at its logged-out greeter and GUI applications ran on a temporary authenticated Xvfb display. Those checks exercised real Blender, Comfy Desktop, GPU inference and their MCP connections. The native `xvfb` test dependency was installed on this host. In the follow-up, the user reported signing into Unity Hub and opening `McpAcceptance184`; live MCP operations used that existing Editor process and desktop environment. The login was user-confirmed, not an automated DCV-login test. Base provisioning, DCV, IAM and security groups were unchanged.
 
 | Component | Observed version or identity |
 |---|---|
@@ -111,9 +111,9 @@ One default-agent request from the fresh profile exceeded the 150-second test li
 
 A subsequent fresh-profile run used test-only native agents restricted to one read-only MCP operation each. Both processes exited 0 and made completed real tool calls: `studio-comfy_server_info` returned the selected `StudioComfyUI` path and `http://127.0.0.1:8188`; `studio-blender_get_scene_info` returned the saved scene, cube coordinates and six faces. Blender's final answer correctly reported the scene, object count and coordinates. The three-step Comfy agent first tried an unavailable `server_info` skill, recovered by calling the MCP tool, then ended without a final prose answer. Its **tool invocation** passed; a complete narrated response is not claimed. Command `771c4936-6902-414e-b46f-bb6c0ecb9b0e` and `evidence/fresh-model-proof.json` record this distinction. The test agents do not alter shared or existing user agent permissions.
 
-These checks establish local-profile preparation and application restart on one host. They do not establish replacement-host provisioning, post-install EC2 reboot, or human DCV login.
+These initial checks establish local-profile preparation and application restart on one host. The later stop/start and user-prepared desktop checks are recorded below; replacement-host provisioning remains untested.
 
-## Unity: configured, authoring blocked
+## Unity: initial license blocker
 
 Native `unity license status --format json` returned `active: false`, `LICENSE_NOT_ACTIVE`, exit 4. Native bare project creation could not finish without a license. No activation, purchase, terms acceptance or Unity Cloud resource creation was attempted.
 
@@ -121,15 +121,51 @@ The disposable `/studio/projects/unity/McpAcceptance184` directory was completed
 
 The failed creation's stale test `Temp/UnityLockfile` was preserved by moving that test directory to `Temp.before-mcp-create-20261201T085419` after verifying no Editor was running. Existing studio projects were not changed by project setup.
 
-To complete this gate, activate the normal Unity license through Hub, open this prepared project in its matching Editor, wait for package import/compilation, then inspect/create/read back/save a disposable scene through the native MCP. Keep the PR draft until that result is recorded.
+The initial run left Editor authoring pending. The user subsequently completed normal Hub sign-in and activation and opened this project, enabling the follow-up below.
+
+## Unity: live authoring follow-up on 2026-12-01
+
+The existing user-launched Editor reported version **6000.3.29f1**, the expected canonical project `/opt/studio/packages/shared/projects/unity/McpAcceptance184`, status `ready`, no compilation/domain reload, and stopped Play mode. The native license check reported active/signed-in. Pipeline **1.0.1** was imported and operational; CLI **1.0.0** exposed **42** real Editor tools. No package, Editor or model upgrade was required.
+
+The initial untitled scene contained only `Main Camera` and `Directional Light` and was clean. Native additive scene creation required it to have a saved path, so it was preserved as `Assets/McpAcceptance184/BeforeAcceptance_a23fdc3d7da04db7b6afe9de25146ee0.unity`. A separate empty acceptance scene was then created. All scene operations below ran through the native MCP connection as `workstation`.
+
+| Observation | Result |
+|---|---|
+| Saved scene | `Assets/McpAcceptance184/Acceptance_a23fdc3d7da04db7b6afe9de25146ee0.unity` |
+| GameObject | `MCP_Acceptance_Cube_a23fdc3d7da04db7b6afe9de25146ee0` |
+| Transform after reopening | `[1.25, 2.5, -3.75]` |
+| Native cube mesh | 24 vertices, 12 triangles |
+| Saved file | 6,660 bytes; SHA-256 `77f37554b110a9fe4993423fce9e0b0bb4fe6f44f9e1adbe9ce0e4185b69dd6f` |
+| Original scene | Restored as active, clean, with its two original roots |
+| Reopened acceptance scene | Loaded, clean, with one cube; independent `component.get_fields` confirmed `Transform.m_LocalPosition` |
+
+Native `gameobject.create` made the cube, a guarded MCP `script_eval` set its transform, and `scene.save` wrote the scene. Another guarded `script_eval` closed and reopened only the test scene, verified its mesh/transform, and restored the original active scene. Subsequent native hierarchy and component reads verified the reopened object independently. Authoring completed in SSM command `ace5aeb5-5529-4902-b2d2-021d52ad0699`; independent field readback completed in `dfac0646-cf5b-45ef-8bf0-486b34e67e7b`.
+
+The pinned native `scene.set_active` command returned an error when asked to activate a scene that `scene.list_open` already reported active. The test continued from the verified active state and restored the original scene through the Editor API. This observed redundant-call behavior required no integration change.
+
+Filtered results, the exact reviewed calls, catalogs and `unity-authoring-proof.json` are retained under `/studio/projects/mcp-acceptance/issue184/evidence/unity-followup-4tuthmlc`. The original project, camera/light scene and acceptance scene remain saved on shared storage.
+
+### OpenCode/Ollama reads the live Unity scene
+
+SSM command `a99a048a-ce93-4de6-844b-91edd9706fa9` ran OpenCode **2.3.2** with the existing `ollama/qwen3.5-9b-code:latest` model from **20:27:30 to 20:29:00 UTC**, exiting **0**. The model made completed `studio-unity_editor` (`status`) and `studio-unity_scene` (`get_hierarchy`) calls. It then correctly reported the Editor version, canonical project path, acceptance scene, exact cube name, and `Transform`, `MeshFilter`, `BoxCollider`, `MeshRenderer` components. No model error event or additional tool call occurred.
+
+This bounded read-only check used a test-only four-step native agent and a standalone OpenCode process. Its configuration was supplied to that child process through `OPENCODE_CONFIG_CONTENT`; shared/user agent permissions were unchanged. The native Unity command was derived from the installed project registration and filtered to `editor.status,scene.get_hierarchy`. Live catalog inspection confirmed that only those two commands remained. The filter and agent are test controls, not changes to the normal full Unity registration. Initial immediate listings in a new background-service directory had returned an empty catalog; the explicit standalone configuration removed that test-context ambiguity.
+
+`unity-model-proof.json` retains the actual calls, returned data and final answer; `model-result.jsonl` preserves the native events. The existing project's normal OpenCode listing independently showed `studio-unity` connected.
+
+Final SSM command `62b8666f-8aa9-41a5-a8be-df2e0c64534e` confirmed both scenes remained loaded and clean, the original was still active, and the saved acceptance-scene hash was unchanged after model inspection. The follow-up manifest records **21** evidence files; its SHA-256 is `c9e84aa896f08c1c95c6a5c37df71f5bc6f4b792e90dc547bcd76bfb9a3bf7f0`. Desktop session environment and private licensing/configuration data are excluded from that manifest.
 
 ## Safety, retained data and rollback
 
 Before starting art2, an independent Scheduler stop guard targeted only that instance, with deadline `2026-12-01T10:13:52 UTC`. Its existing native expiration/readiness automation remained in place. Normal `StopInstances` was requested at `2026-12-01T09:41:54.888894+00:00`, after saving the evidence and stopping the temporary OpenCode service. The console reached the power-off target but stalled on the same test Blender, Comfy and OpenCode processes. At `09:51:00 UTC`, `StopInstances(Force=True)` was requested for this instance using AWS's [documented stop recovery](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/TroubleshootingInstancesStopping.html). EC2 confirmed **stopped at `09:52:52 UTC`**, and the instance-specific temporary Scheduler guard was then deleted. No skip-OS-shutdown option, termination or volume deletion was requested.
 
-Filesystem consistency after that forced stop has **not** been verified. Check/recover the retained local filesystem on the next start before further authoring. The shared acceptance outputs and their hashes were verified before shutdown; this run does not establish a successful post-install stop/start cycle.
+The user restarted art2 for the follow-up. Before further authoring, SSM command `508c367b-cf96-408f-b0a4-1abfa57df1a0` verified that the root ext4 journal recovery completed during the new boot, the root and shared mounts were writable, and the kernel's ext4 error count and first/last error timestamps were all zero. The current-boot log scan found no ext4/JBD2/I/O errors. A local temporary-file write, `fsync` and readback passed. All **13** prior evidence-file hashes and all **three** retrieved PNG hashes matched their pre-stop records. `restart-health.json` retains the filtered results.
 
-Acceptance artifacts live below `/studio/projects/mcp-acceptance/issue184`; the Unity scaffold is separate at `/studio/projects/unity/McpAcceptance184`. The `evidence` subdirectory contains filtered JSON results, hashes, the final-install proof and repeatable MCP clients. Its final manifest records 13 evidence files at `2026-12-01T09:41:06.578842+00:00`. Raw private OpenCode configuration and Unity licensing logs are excluded.
+These checks establish operational recovery and integrity of the checked artifacts after the same instance's stop/start. **No full offline filesystem audit was performed**, and no filesystem checker was run against the mounted root. Replacement-host provisioning remains outside the live evidence.
+
+The follow-up leaves the user's workstation and Unity Editor running. Its normal native expiration schedule remains enabled for `2026-12-01T21:09:15 UTC`; the initial test's temporary guard was not recreated or substituted for that schedule.
+
+Acceptance artifacts live below `/studio/projects/mcp-acceptance/issue184`; the Unity project is separate at `/studio/projects/unity/McpAcceptance184`. The `evidence` subdirectory contains filtered JSON results, hashes, the final-install proof and repeatable MCP clients. The initial run's manifest records 13 evidence files at `2026-12-01T09:41:06.578842+00:00`; the follow-up has its own 21-file manifest as recorded above. Raw private OpenCode configuration and Unity licensing logs are excluded.
 
 Shared application payloads, models, project data and original configuration backups are retained. Stopping compute retains EBS/EFS storage and their normal storage charges. No destroy or storage deletion is part of this task.
 

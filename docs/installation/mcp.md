@@ -134,9 +134,9 @@ Ollama, ComfyUI inference and Blender GPU rendering share the workstation's GPU.
 
 ## Acceptance and troubleshooting
 
-Live acceptance on the existing **art2** GPU workstation is recorded in [PR #185](https://github.com/vision-kwest/studio-workstation/pull/185) and the [dated acceptance record](../creative-mcp-acceptance.md). The shared installation, Blender control, ComfyUI execution and an OpenCode/Ollama-driven Blender call passed on **2026-12-01 UTC**. Unity project setup and MCP initialization passed, but Editor authoring remains blocked by the workstation's inactive Unity license.
+Live acceptance on the existing **art2** GPU workstation is recorded in [PR #185](https://github.com/vision-kwest/studio-workstation/pull/185) and the [dated acceptance record](../creative-mcp-acceptance.md). The shared installation, Blender control, ComfyUI execution, Unity scene authoring/save/reopen and OpenCode/Ollama-driven Blender and Unity calls passed on **2026-12-01 UTC**. The user activated Unity through Hub and opened the prepared project for the successful Unity follow-up.
 
-The checks ran as the ordinary workstation user using an authenticated Xvfb display while DCV was at its logged-out greeter. Fresh HOME/XDG checks reused that same host and its shared applications. They do not establish acceptance on a newly provisioned EC2 host or through a logged-in DCV desktop session.
+The initial Blender/Comfy checks ran as the ordinary workstation user using an authenticated Xvfb display while DCV was at its logged-out greeter. Fresh HOME/XDG checks reused that same host and its shared applications. The Unity follow-up used the user's existing desktop Editor after the user confirmed login. Same-instance stop/start recovery and retained-artifact integrity were checked; newly provisioned EC2 acceptance and automated DCV login were not tested.
 
 Offline coverage includes **23 focused MCP tests and 24 environment checks**, with CI recorded in the PR. Staged first-install and repeat-install checks using native OpenCode **2.3.2** preserved JSONC comments, model settings, permissions and an existing MCP entry. The active environment's file hashes and modification times were unchanged on repeat installation, and a conflicting dependency lock was refused. A nested shared OpenCode configuration is preserved and refused before creating a competing root configuration. Actual staged Comfy packages also initialized and advertised 41 tools without a Desktop backend, using both current and legacy protocol negotiation.
 
@@ -149,13 +149,16 @@ Offline coverage includes **23 focused MCP tests and 24 environment checks**, wi
 | ComfyUI identity | Desktop 1.1.10's selected existing `StudioComfyUI` backend matches its process and native port lock | Live accepted on port 8188; nondefault-port selection is covered by offline listener tests |
 | ComfyUI execution and outputs | Submit, wait for completion and retrieve verified 512×512 PNG output from both a core-node graph and an existing SD 1.5 workflow | Live accepted; reused the existing checkpoint without downloading models |
 | ComfyUI fresh profile | Discover and restart the shared workspace with empty HOME/XDG directories, then run a workflow | Live accepted on the same host; another 512×512 PNG was retrieved and verified |
-| Unity setup and protocol | Declare Pipeline 1.0.1 in the project manifest, register the connection and initialize the native CLI MCP | Live accepted for configuration/initialization; package import remains unverified, and without a connected Editor only `unity-cli-status` was exposed |
-| Unity Editor authoring | Inspect and change a scene in the prepared project | Blocked: the native CLI license check returned `LICENSE_NOT_ACTIVE`; no authoring acceptance claimed |
+| Unity setup and protocol | Import Pipeline 1.0.1, register the resolved project and connect CLI 1.0.0 to Editor 6000.3.29f1 | Live accepted after normal user license activation; 42 Editor tools exposed |
+| Unity Editor authoring | Create a cube, change its transform, save/reopen its scene and independently read the transform | Live accepted at `[1.25, 2.5, -3.75]`, 24 vertices/12 triangles; original camera/light scene restored active and clean |
+| OpenCode → Ollama → Unity MCP | Existing local Qwen calls live Editor status and scene hierarchy, then reports their results | Live accepted with a test-only read-only agent and native command filter; correct final response and exit 0 |
 | OpenCode fresh profile | Link the shared configuration and connect both servers from an empty HOME/XDG profile | Live accepted on the same host; used a separate native service port for the simultaneous test profile |
-| New workstation and DCV | Reuse shared packages/projects on a new EC2 host and control apps in a logged-in DCV session | Not tested by this acceptance run |
+| Same-instance stop/start | Verify root recovery and retained shared artifacts after the earlier forced stop | Live accepted: journal recovery completed, zero ext4 error counters, local write/fsync/read passed, 13 prior evidence hashes and three PNG hashes matched; no full offline filesystem audit |
+| Existing desktop session | Use the Editor opened by the user after Hub sign-in | Live Unity MCP operations passed; login was user-confirmed |
+| New workstation | Reuse shared packages/projects on a newly provisioned EC2 host | Not tested; fresh HOME/XDG preparation was checked on art2 |
 | Backend not ready | MCP discovery succeeds while ComfyUI starts; backend requests fail until its matching listener is ready | Live observed, then recovered after cold startup; stale, wrong-process and ambiguous locks are also covered offline |
 
-The core-node workload reused the pinned CLI's `EmptyImage → ImageInvert → SaveImage` graph. Its output SHA-256 was `8ddad0529287550d5eeb00af2b059a4eb5c7bfb93353f54458df42bcf9466dbf`. The existing `studio-comfyui-test` SD 1.5 workflow was converted to API format and produced SHA-256 `04952dcd31767c5f2a6f81a8c273d4019e4e05b81a9dd8867077a5b5dac2abc2`. These prove ComfyUI control and output retrieval through MCP; the model-driven OpenCode acceptance above specifically exercised Blender.
+The core-node workload reused the pinned CLI's `EmptyImage → ImageInvert → SaveImage` graph. Its output SHA-256 was `8ddad0529287550d5eeb00af2b059a4eb5c7bfb93353f54458df42bcf9466dbf`. The existing `studio-comfyui-test` SD 1.5 workflow was converted to API format and produced SHA-256 `04952dcd31767c5f2a6f81a8c273d4019e4e05b81a9dd8867077a5b5dac2abc2`. These prove ComfyUI control and output retrieval through MCP; the complete model-driven OpenCode responses above exercised Blender and Unity.
 
 Separate fresh-profile checks used native test agents restricted to one read-only operation and made successful model-driven MCP calls to both apps. Blender produced a correct final summary. Comfy returned correct backend data but that short agent run ended without a prose summary; an unrestricted fresh-profile model attempt also exceeded its 150-second test limit. The [acceptance record](../creative-mcp-acceptance.md) preserves these model-level limits separately from the verified connections and application operations.
 
@@ -165,7 +168,7 @@ Separate fresh-profile checks used native test agents restricted to one read-onl
 | Blender tools cannot connect | Launch `BLENDER`; inspect its stderr and the MCP sidebar; check for another listener on `9876` |
 | Blender reports incompatible addon | Preserve/review the existing local addon before selecting the matching bundled release |
 | Comfy tool reports a generic execution error | Read the MCP process log, open `COMFY`, and wait for exactly one backend matching the startup selection |
-| Unity connects without Editor tools | Check normal Hub sign-in and license activation first (`LICENSE_NOT_ACTIVE` blocked live authoring); then open the prepared project and resolve package import or compilation errors |
+| Unity connects without Editor tools | Check normal Hub sign-in and license activation, open the prepared project, then resolve package import or compilation errors |
 | Tool connection works but task fails | Separate model/tool-call errors from missing app assets, workflow errors and GPU memory exhaustion |
 
 ## Disable or roll back
