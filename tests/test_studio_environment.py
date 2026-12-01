@@ -354,6 +354,12 @@ class StudioEnvironmentTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(config.readlink(), shared)
             self.assertEqual(self.rows(result)[0]["args"], ["project with spaces"])
+        config.unlink()
+        shared_jsonc = shared.with_suffix(".jsonc")
+        shared.rename(shared_jsonc)
+        result = self.run_command([self.bin / "OPENCODE", "--version"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(config.with_suffix(".jsonc").readlink(), shared_jsonc)
 
     def test_opencode_preserves_existing_json_jsonc_and_local_state(self):
         self.payload(self.shared / "apps/opencode/current/opencode")

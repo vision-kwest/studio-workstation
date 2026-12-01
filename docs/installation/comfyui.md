@@ -77,5 +77,9 @@ Replacement workstations reuse those shared files automatically through the exis
 
 Verify the shared model directory in Desktop's storage settings, including the model download destination. Earlier GUI testing showed that a download-destination badge did not always change immediately; verify actual saved paths and downloaded files rather than relying on the badge. Keep SQLite and XDG state local. Use unique output names and avoid concurrent changes to the shared Python environment.
 
+## OpenCode application control
+
+See [MCP installation](mcp.md#comfyui) for the separate Comfy MCP/CLI environment. Start the selected backend with `COMFY`; the bridge validates Desktop's selection, process and live listening port before attaching. It reuses the existing workspace and models. The MCP environment does not replace or upgrade the application's Python environment.
+
 
 [Installation index](README.md) · [Shared menu and shell setup](../shared-applications.md)

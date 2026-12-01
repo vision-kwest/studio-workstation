@@ -1,0 +1,84 @@
+#!/studio/apps/mcp/comfy/current/venv/bin/python
+"""Attach Comfy MCP to the selected, already running Comfy Desktop backend."""
+import json
+import os
+from pathlib import Path
+import sys
+
+import psutil
+
+BIN = Path(__file__).resolve().parent / "current/venv/bin"
+
+
+def selected_backend():
+    home = Path.home()
+    config = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+    data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share")
+    state = Path(os.environ.get("XDG_STATE_HOME") or home / ".local/state")
+    try:
+        settings = json.loads((config / "comfyui-desktop-2/settings.json").read_text())
+        catalog = json.loads((data / "comfyui-desktop-2/installations.json").read_text())
+        selected = [item for item in catalog if item.get("id") == settings["autoLaunchOnStartup"]]
+        if len(selected) != 1 or selected[0].get("sourceId") != "standalone":
+            raise ValueError("selection is not one standalone installation")
+        record = selected[0]
+        install = Path(record["installPath"])
+        if not install.is_absolute() or not record.get("id") or not record.get("name"):
+            raise ValueError("selection is missing an absolute path or identity")
+        workspace = (install / "ComfyUI").resolve()
+        if not (workspace / "main.py").is_file():
+            raise ValueError("selected ComfyUI/main.py is missing")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        raise RuntimeError("Open COMFY and select a valid local standalone installation") from error
+
+    # Desktop v1.1.10 writes the backend PID after readiness; never guess a port.
+    ports = set()
+    for lock in (state / "comfyui-desktop-2/port-locks").glob("port-*.json"):
+        try:
+            info = json.loads(lock.read_text())
+            if info["installationName"] != record["name"]:
+                continue
+            pid, port = info["pid"], int(lock.stem.removeprefix("port-"))
+            if type(pid) is not int or pid <= 1 or not 1 <= port <= 65535:
+                continue
+            process = psutil.Process(pid)
+            if process.uids().effective != os.geteuid():
+                continue
+            cwd = Path(process.cwd())
+            if not any((cwd / arg).resolve() == workspace / "main.py"
+                       for arg in process.cmdline()[1:] if Path(arg).name == "main.py"):
+                continue
+            if any(conn.status == psutil.CONN_LISTEN and conn.laddr.port == port
+                   and conn.laddr.ip in ("127.0.0.1", "0.0.0.0")
+                   for conn in process.net_connections(kind="tcp")):
+                ports.add(port)
+        except (OSError, ValueError, KeyError, TypeError, psutil.Error):
+            continue  # A stale/unreadable lock is not evidence of a live backend.
+    if len(ports) != 1:
+        raise RuntimeError("Selected Comfy Desktop backend is stopped or ambiguous; "
+                           "run exactly one copy with COMFY and wait for it to be ready")
+    return workspace, f"http://127.0.0.1:{ports.pop()}"
+
+
+def main():
+    arguments = sys.argv[1:]
+    os.environ["COMFY_NO_TELEMETRY"] = "1"
+    for name in ("COMFYUI_URL", "COMFYUI_HOST", "COMFYUI_PORT", "COMFY_LOCAL_URL"):
+        os.environ.pop(name, None)
+    if os.environ.get("STUDIO_COMFY_MCP_CLI") == "1":
+        program = BIN / "comfy"
+        if arguments != ["--version"]:
+            workspace, os.environ["COMFY_LOCAL_URL"] = selected_backend()
+            arguments = ["--workspace", str(workspace), *arguments]
+    else:
+        program = BIN / "comfy-mcp"
+        os.environ.update(COMFY_BIN=str(Path(__file__).resolve()), STUDIO_COMFY_MCP_CLI="1")
+    os.execv(str(program), [str(program), *arguments])
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, RuntimeError) as error:
+        print(f"studio-comfy-mcp: {error}", file=sys.stderr)
+        sys.exit(1)

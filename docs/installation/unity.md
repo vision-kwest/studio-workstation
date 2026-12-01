@@ -71,6 +71,10 @@ The local cache regenerates on a fresh workstation and survives stop/start while
 
 **Cache rollback:** With Editors closed, restore the prior wrapper and replace only the expected `Library` symlink with the preserved `Library.efs-backup`, when present. If there was no previous Library, Unity can regenerate it on EFS. Keep project source files and the local cache intact.
 
+## OpenCode application control
+
+See [MCP installation](mcp.md#unity) for the native Unity CLI/Pipeline integration. Run its `--unity-project` setup once per project while that Editor is closed, then open the project and let package import finish. The shared Editor binary alone does not install the project-side package. Existing Hub, cache and Android setup remain in use.
+
 ## Android development from a local Mac
 
 The reverse SSH tunnel lets a remote Editor use the ADB server on the developer's local computer, with a USB-connected Android device or headset. Install Android platform-tools locally, enable USB debugging on the device and authorize the computer. Start the local ADB server and check the device:
