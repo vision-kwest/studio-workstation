@@ -57,7 +57,7 @@ Rerunning the installer reuses a completed environment when its recorded depende
 | Unity project's `Packages` directory | Native project package manifest and lock |
 | Local HOME/XDG directories | Credentials, app preferences, process state and caches |
 
-The installer updates `OPENCODE`; its wrapper links a missing local configuration to the shared file, using `opencode.jsonc` when the shared JSON file is unavailable. Fresh workstations therefore reuse the registered shared servers. An existing private `opencode.json` or `opencode.jsonc` remains local; rerun the installer on that workstation to register the servers in its configuration. An explicit `OPENCODE_CONFIG_DIR` is also registered. The installer uses OpenCode's native `mcp add` command to retain unrelated model/provider settings and servers.
+The installer updates `OPENCODE`; its wrapper links a missing local configuration to the shared file, using `opencode.jsonc` when the shared JSON file is unavailable. A fresh local profile can therefore reuse the registered shared servers. An existing private `opencode.json` or `opencode.jsonc` remains local; rerun the installer on that workstation to register the servers in its configuration. An explicit `OPENCODE_CONFIG_DIR` is also registered. The installer uses OpenCode's native `mcp add` command to retain unrelated model/provider settings and servers.
 
 OpenCode V2 places connections under `mcp.servers` and uses `disabled: true` to keep a connection configured but inactive. Some upstream bridge examples still show V1's direct `mcp.<name>` entries and `enabled` field; use the [current OpenCode contract](https://opencode.ai/docs/mcp-servers/), not those older examples.
 
@@ -91,7 +91,7 @@ COMFY
 
 The connection helper reads this user's Desktop startup selection and installation registry. It then matches Desktop's port-lock metadata to the live backend process, its owner, the selected `ComfyUI/main.py`, and the listening port. It connects over `127.0.0.1` using the discovered port; it does not assume `8188` or attach to whichever ComfyUI happens to answer first.
 
-Each backend-dependent CLI call resolves the selection again. A stopped, mismatched or ambiguous backend returns an error. A successful MCP handshake alone is possible before the backend starts. SDK 2 can hide the detailed exception from the model; inspect OpenCode's MCP process logs for the actionable Desktop/backend diagnostic. Use `COMFY` to own application startup rather than asking the MCP helper to create another backend.
+Each backend-dependent CLI call resolves the selection again. A stopped, mismatched or ambiguous backend returns an error. A successful MCP handshake alone is possible before the backend starts. SDK 2 can hide the detailed exception from the model; inspect OpenCode's MCP process logs for the actionable Desktop/backend diagnostic. A cold Desktop launch can take longer than MCP initialization: wait for the selected backend to become ready, then retry `server_info`. Use `COMFY` to own application startup rather than asking the MCP helper to create another backend.
 
 The MCP package and its CLI live in their own environment and point at the existing workspace. Keep using the existing shared models, inputs, outputs and workflows. The installation does not reinstall ComfyUI, add custom nodes, or change the selected Desktop instance.
 
@@ -111,7 +111,7 @@ OPENCODE mcp list
 OPENCODE
 ```
 
-The project connection runs `unity mcp --tool-groups --project-path PROJECT` through the shared CLI, binding it to the resolved project path. Pipeline discovers its running Editor; useful Editor tools depend on that connection being ready. The helper preserves and reports an existing Pipeline pin other than `1.0.1` instead of changing it silently.
+The project connection runs `unity mcp --tool-groups --project-path PROJECT` through the shared CLI, binding it to the resolved project path. The CLI discovers the Pipeline server in the running Editor; useful Editor tools depend on that connection being ready. The helper preserves and reports an existing Pipeline pin other than `1.0.1` instead of changing it silently.
 
 For an initial check, inspect the selected project's scene, create one clearly named test GameObject, inspect it again, then delete it or keep the change in a disposable test scene. Verify the Editor/project identity before mutation when multiple projects are open.
 
@@ -134,28 +134,38 @@ Ollama, ComfyUI inference and Blender GPU rendering share the workstation's GPU.
 
 ## Acceptance and troubleshooting
 
-The initial implementation has source review and offline behavior tests. Staged first-install and repeat-install checks using native OpenCode **2.3.2** preserved JSONC comments, model settings, permissions and an existing MCP entry. The active environment's file hashes and modification times were unchanged on repeat installation, and a conflicting dependency lock was refused.
+Live acceptance on the existing **art2** GPU workstation is recorded in [PR #185](https://github.com/vision-kwest/studio-workstation/pull/185) and the [dated acceptance record](../creative-mcp-acceptance.md). The shared installation, Blender control, ComfyUI execution and an OpenCode/Ollama-driven Blender call passed on **2026-12-01 UTC**. Unity project setup and MCP initialization passed, but Editor authoring remains blocked by the workstation's inactive Unity license.
 
-An actual staged Comfy MCP/CLI environment also completed protocol initialization and advertised 41 tools with no Desktop backend, using both current and legacy protocol negotiation. That verifies package startup, not application control. The following real application checks remain **pending** until recorded against a running workstation.
+The checks ran as the ordinary workstation user using an authenticated Xvfb display while DCV was at its logged-out greeter. Fresh HOME/XDG checks reused that same host and its shared applications. They do not establish acceptance on a newly provisioned EC2 host or through a logged-in DCV desktop session.
 
-| Check | Required observable result | Initial status |
+Offline coverage includes **23 focused MCP tests and 24 environment checks**, with CI recorded in the PR. Staged first-install and repeat-install checks using native OpenCode **2.3.2** preserved JSONC comments, model settings, permissions and an existing MCP entry. The active environment's file hashes and modification times were unchanged on repeat installation, and a conflicting dependency lock was refused. A nested shared OpenCode configuration is preserved and refused before creating a competing root configuration. Actual staged Comfy packages also initialized and advertised 41 tools without a Desktop backend, using both current and legacy protocol negotiation.
+
+| Check | Observable result | Status |
 |---|---|---|
-| OpenCode → Ollama → MCP | Installed model makes a real tool call and uses its returned result | Pending live |
-| Blender control | Inspect, create/read back a test object, save/reopen a scene | Pending live |
-| Blender restart | New `BLENDER` session exposes the addon without a preference reset | Pending live |
-| ComfyUI identity | Tools select the Desktop-chosen backend, including a nondefault port | Pending live |
-| ComfyUI workload | Existing workflow completes and its output is present on EFS | Pending live |
-| Unity control | Correct prepared project exposes tools and a test scene operation succeeds | Pending live |
-| Persistence | Stop/start and fresh workstation retain shared packages/projects; local setup repeats | Pending live |
-| Failure isolation | An absent app/backend does not prevent the desktop or other apps from working | Pending live |
+| Shared installation | Pinned packages install on the existing workstation and register with OpenCode | Live accepted on art2 |
+| OpenCode → Ollama → Blender MCP | OpenCode 2.3.2's default agent uses `ollama/qwen3.5-9b-code:latest` to invoke the real Blender MCP and completes with exit 0 | Live accepted after the native telemetry-consent opt-out fix |
+| Blender control | Create a cube, save the scene, and read the object back through MCP | Live accepted |
+| Blender restart and fresh profile | Launch `BLENDER` with empty HOME/XDG directories, enable the addon and reopen the saved scene | Live accepted on the same host |
+| ComfyUI identity | Desktop 1.1.10's selected existing `StudioComfyUI` backend matches its process and native port lock | Live accepted on port 8188; nondefault-port selection is covered by offline listener tests |
+| ComfyUI execution and outputs | Submit, wait for completion and retrieve verified 512×512 PNG output from both a core-node graph and an existing SD 1.5 workflow | Live accepted; reused the existing checkpoint without downloading models |
+| ComfyUI fresh profile | Discover and restart the shared workspace with empty HOME/XDG directories, then run a workflow | Live accepted on the same host; another 512×512 PNG was retrieved and verified |
+| Unity setup and protocol | Declare Pipeline 1.0.1 in the project manifest, register the connection and initialize the native CLI MCP | Live accepted for configuration/initialization; package import remains unverified, and without a connected Editor only `unity-cli-status` was exposed |
+| Unity Editor authoring | Inspect and change a scene in the prepared project | Blocked: the native CLI license check returned `LICENSE_NOT_ACTIVE`; no authoring acceptance claimed |
+| OpenCode fresh profile | Link the shared configuration and connect both servers from an empty HOME/XDG profile | Live accepted on the same host; used a separate native service port for the simultaneous test profile |
+| New workstation and DCV | Reuse shared packages/projects on a new EC2 host and control apps in a logged-in DCV session | Not tested by this acceptance run |
+| Backend not ready | MCP discovery succeeds while ComfyUI starts; backend requests fail until its matching listener is ready | Live observed, then recovered after cold startup; stale, wrong-process and ambiguous locks are also covered offline |
+
+The core-node workload reused the pinned CLI's `EmptyImage → ImageInvert → SaveImage` graph. Its output SHA-256 was `8ddad0529287550d5eeb00af2b059a4eb5c7bfb93353f54458df42bcf9466dbf`. The existing `studio-comfyui-test` SD 1.5 workflow was converted to API format and produced SHA-256 `04952dcd31767c5f2a6f81a8c273d4019e4e05b81a9dd8867077a5b5dac2abc2`. These prove ComfyUI control and output retrieval through MCP; the model-driven OpenCode acceptance above specifically exercised Blender.
+
+Separate fresh-profile checks used native test agents restricted to one read-only operation and made successful model-driven MCP calls to both apps. Blender produced a correct final summary. Comfy returned correct backend data but that short agent run ended without a prose summary; an unrestricted fresh-profile model attempt also exceeded its 150-second test limit. The [acceptance record](../creative-mcp-acceptance.md) preserves these model-level limits separately from the verified connections and application operations.
 
 | Symptom | Next check |
 |---|---|
-| Server absent from OpenCode | Restart OpenCode; inspect the active global/project config and V2 schema |
+| Server absent from OpenCode | Restart OpenCode; inspect the active global/project config and V2 schema. On 2.3.2, repeat the first listing against the same service and directory after its plugins initialize |
 | Blender tools cannot connect | Launch `BLENDER`; inspect its stderr and the MCP sidebar; check for another listener on `9876` |
 | Blender reports incompatible addon | Preserve/review the existing local addon before selecting the matching bundled release |
 | Comfy tool reports a generic execution error | Read the MCP process log, open `COMFY`, and wait for exactly one backend matching the startup selection |
-| Unity connects without Editor tools | Open the prepared project and resolve package import or compilation errors |
+| Unity connects without Editor tools | Check normal Hub sign-in and license activation first (`LICENSE_NOT_ACTIVE` blocked live authoring); then open the prepared project and resolve package import or compilation errors |
 | Tool connection works but task fails | Separate model/tool-call errors from missing app assets, workflow errors and GPU memory exhaustion |
 
 ## Disable or roll back
