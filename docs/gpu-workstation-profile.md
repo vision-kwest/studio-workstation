@@ -71,9 +71,31 @@ torch.cuda.synchronize()
 assert result.dtype == torch.bfloat16 and torch.isfinite(result).all().item()
 ```
 
-The CLI, rendered template, readiness commands and lifecycle have offline
-regression coverage for both new types. Fresh driver/DCV setup and native BF16
-execution require live acceptance. Evidence is tracked in
+### Live verification status
+
+On 2026-12-09 UTC, `g5.xlarge` passed fresh RES provisioning and hardware OpenGL
+with an A10G, driver 620.73.04 and kernel 7.0.0-1021-aws. The existing ComfyUI
+environment (ComfyUI 0.46.2, Python 3.13.12, torch 2.12.1+cu130 / CUDA 13.0)
+reported compute capability 8.6 and native BF16 support with emulation disabled.
+A 1024×1024 BF16 CUDA matrix multiplication returned finite BF16 output.
+
+AWS's durable readiness automation set the selected ten-minute lifetime. After
+the test deadline was shortened, CloudTrail confirmed native Scheduler delivery
+of `StopInstances`. The same encrypted root volume remained attached to the
+stopped instance until explicit test destruction.
+
+The G6 attempt was rejected for insufficient `g6.xlarge` capacity in the configured
+`us-east-1a` subnet, before any instance or root volume was created. L4 runtime
+and BF16 acceptance remain pending. Availability-zone offerings do not guarantee
+current launch capacity. All test stacks and owned resources were removed.
+
+G5's DCV console and local HTTPS checks passed, but its license metadata exposed
+the missing regional license-read permission described below. The corrected grant
+was verified in G6's deployed IAM policy before rollback; a licensed DCV server
+and authenticated browser login still require live verification. No complete
+ComfyUI workflow or performance benchmark was run. Both types have CLI, renderer,
+readiness and lifecycle regression coverage. Exact commits, commands, timestamps
+and cleanup evidence are recorded in
 [Issue #190](https://github.com/vision-kwest/studio-workstation/issues/190).
 
 ## Historical GPU acceptance
