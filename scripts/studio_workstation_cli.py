@@ -114,14 +114,23 @@ def instance_id(stack, region):
     return workstation_resource(stack, region)["PhysicalResourceId"]
 
 
+def untimed_cpu_warning(stack):
+    return ("This CPU workstation has no automatic stop. "
+            f"Run 'python3 studio workstation stop {stack}' when finished.")
+
+
 def describe(stack, region, *, with_expiration=False):
     from runtime.workstation_inventory import context
     from runtime import pr65_one_shot_guard as guard
     selected = context(aws, region, stack)
     result = {k: v for k, v in selected.items() if k not in ("vm", "resources", "token")}
-    if with_expiration and guard.has_expiration(selected) and selected["state"] in ("running", "stopped"):
-        expiry = guard.status(aws, selected)
-        result["expiration"] = {k: expiry[k] for k in ("stop_at", "duration_minutes", "remaining_seconds", "status", "phase", "warning") if k in expiry}
+    if with_expiration and selected["state"] in ("running", "stopped"):
+        if guard.has_expiration(selected):
+            expiry = guard.status(aws, selected)
+            result["expiration"] = {k: expiry[k] for k in ("stop_at", "duration_minutes", "remaining_seconds", "status", "phase", "warning") if k in expiry}
+        elif selected["profile"] == "cpu":
+            result["expiration"] = {"status": "unconfigured", "stop_at": None,
+                                    "warning": untimed_cpu_warning(selected["stack"])}
     return result
 
 def verified_dcv_hostname(hostname, public_ip):
@@ -528,6 +537,13 @@ def command(args):
             if guard.has_expiration(selected):
                 progress.stage("Arming a fresh automatic-stop timer before starting EC2")
                 guard.rearm(aws, selected, minutes=args.expires_in)
+            elif profile == "cpu":
+                name = selected["stack"]
+                warning = untimed_cpu_warning(name)
+                if not args.allow_untimed:
+                    raise ValueError(f"{warning} Create a new CPU workstation for automatic stop, or run "
+                                     f"'python3 studio workstation start {name} --allow-untimed' for manual use.")
+                print("WARNING: " + warning, file=sys.stderr, flush=True)
             elif args.expires_in is not None:
                 raise ValueError("Automatic stop is not configured; create the workstation with --expires-in first")
         if not retry_stop:
@@ -602,8 +618,13 @@ def main(argv=None):
             s.add_argument("--security-group-id", help="Publisher's existing EFS client security group")
             s.add_argument("--client-cidr", default="0.0.0.0/0")
         if action in ("create", "start"):
-            s.add_argument("--expires-in", type=gpu_duration_minutes, metavar="DURATION",
-                           help="Automatic stop for any profile (150m, 8h, 2d); GPU create defaults to 150m, other profiles opt in; start remembers the last selection")
+            lifetime = s.add_mutually_exclusive_group() if action == "start" else s
+            lifetime.add_argument("--expires-in", type=gpu_duration_minutes, metavar="DURATION",
+                                  help="Automatic stop (150m, 8h, 2d). CPU/GPU create defaults to 150m. "
+                                       "Publisher opts in. Start reuses the last duration.")
+            if action == "start":
+                lifetime.add_argument("--allow-untimed", action="store_true",
+                                      help="Allow an existing CPU workstation without a stop timer to run manually")
         if action == "extend-expiration":
             s.add_argument("--additional-minutes", type=gpu_extension_minutes, required=True)
         if action == "connect":

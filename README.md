@@ -37,8 +37,8 @@ you do not need `--hostname`. Publishers and dry runs do not claim the hostname.
 CPU/GPU creates provide writable shared EFS at `/studio` and optional Rez setup.
 All profiles accept `--expires-in` and stop the instance while preserving saved local files.
 For example: `python3 studio workstation create --profile cpu --name ayo --expires-in 4h`.
-Choose a positive whole duration in minutes, hours or days. GPU defaults to `150m`;
-CPU and publisher remain untimed when the option is omitted.
+CPU and GPU desktops default to `150m` from readiness. Choose a different positive whole
+duration in minutes, hours or days with `--expires-in`. Publishers opt in with the same option.
 Use `--no-studio-software` to skip Rez and the Ollama startup service; shared storage still follows DCV setup.
 The normal `workstation` account can install and save files under `/studio` without sudo.
 Shared application launchers use MenuLibre (**Menu Editor**); see the

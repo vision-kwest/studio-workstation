@@ -282,7 +282,7 @@ existing State Manager association as a fallback.
 State observations reuse existing responses; reporting makes no extra AWS calls.
 Progress reporting does not alter AWS operations or their retry limits.
 
-During timed CPU/GPU creation (including the GPU default), wait for this explicit
+During CPU/GPU creation, wait for this explicit
 progress message before disconnecting or closing your laptop:
 
 ```text
@@ -295,8 +295,7 @@ is verified. The earlier `Creating expiration safeguards` and `Creating workstat
 and automatic-stop timer` stages do not confirm that handoff. Acceptance does not
 mean the desktop is ready; AWS can still fail creation and roll it back. Optional
 shared-hostname assignment requires the CLI to remain connected. The notice is
-suppressed by `--quiet`/`--no-progress`; untimed CPU and publisher creation do not
-emit it. Monitoring continues normally if you leave the command running.
+suppressed by `--quiet`/`--no-progress`. Publisher creation omits this desktop readiness notice. Monitoring continues normally if you leave the command running.
 
 For example, a stop can show the following (illustrative elapsed times):
 
@@ -368,9 +367,9 @@ with JSON status `submitted` means the request was sent; use `result` to check t
 ## Automatic stop for every profile
 
 `--expires-in` accepts a positive whole duration with `m`, `h` or `d` units,
-such as `150m`, `8h` or `1d`, with CPU, GPU, and publisher profiles. GPU create defaults to `150m`. There is no
-four-hour ceiling; the duration must produce a valid future AWS schedule date.
-CPU and publisher create opt in with `--expires-in`; omitting it keeps their manual stop lifecycle.
+such as `150m`, `8h` or `1d`, with CPU, GPU, and publisher profiles. CPU and GPU create
+default to `150m` from readiness. Publisher create opts in with `--expires-in`.
+The duration must produce a valid future AWS schedule date.
 Publisher still requires its existing `--security-group-id` and dedicated instance profile.
 
 One native EventBridge Scheduler resource belongs to the workstation's
@@ -445,8 +444,13 @@ Existing timed desktops are not migrated automatically. Their status reports
 the updated source to obtain the server-side readiness lifetime; updating a local
 checkout does not add CloudFormation resources to an existing stack.
 
-An existing untimed CPU or publisher remains untimed. `start --expires-in` cannot
-add a timer to it; create a new workstation with `--expires-in` to opt in.
+On an older CPU created without a timer, `status NAME` reports `expiration.status`
+as `unconfigured`. If it is running, use `python3 studio workstation stop NAME` to stop
+compute and keep its root disk. To access its local files again, run
+`python3 studio workstation start NAME --allow-untimed` and stop it manually afterward.
+Ordinary `start NAME` leaves it stopped. Create a new CPU under a different name for
+automatic stop and copy any local files you need before retiring the older workstation.
+Existing untimed publishers retain their manual start/stop lifecycle.
 
 Updating the CLI does not disable, convert or re-enable old external destructive
 timers. `status` identifies a legacy deployment instead of presenting it as a
