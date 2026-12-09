@@ -56,7 +56,8 @@ and [arguments](https://github.com/Comfy-Org/ComfyUI/blob/master/comfy/cli_args.
 
 For live acceptance, run this in the Python environment used by the selected
 ComfyUI installation on each new GPU. Check native support explicitly, because
-PyTorch's default probe also permits emulation.
+[PyTorch's default probe](https://docs.pytorch.org/docs/stable/generated/torch.cuda.is_bf16_supported.html)
+also permits emulation.
 
 ```python
 import torch
@@ -84,6 +85,7 @@ For the current user-facing commands, use [Studio CLI](studio-cli.md). Earlier s
 ## Runtime and GPU integration
 
 - The renderer accepts `--profile gpu` and invokes the RES 2026.06 host installer with `-g NVIDIA`. Persistent workstations accept the four types above, selected at creation with `--instance-type`. GPU readiness verifies supported NVIDIA hardware and accelerated OpenGL. The historical temporary Task 7 path uses `g4dn.xlarge`. See [the renderer](../runtime/render_workstation.py).
+- CPU/GPU stacks grant the instance role `s3:GetObject` for the current region's `dcv-license` bucket through their existing `BootstrapReadPolicy`. This is required for [DCV licensing on EC2](https://docs.aws.amazon.com/dcv/latest/adminguide/setting-up-license.html). Existing desktop stacks need their template updated to own this grant; updating the CLI alone does not update deployed IAM policies.
 - **Issue #168 DKMS candidate published; fresh GPU and staged-kernel checks passed:** the new installer installs DKMS before NVIDIA, requests native registration, and verifies current/staged-kernel coverage. Independent APT-update and authenticated-login acceptance remain pending. Exact version/hash and evidence are in [runtime release provenance](../runtime/README.md#november-23-nvidia-dkms-candidate-issue-168).
 - New GPU launches use a driver-free Canonical base and let the **existing RES post-reboot installer** install NVIDIA GRID. The application archive, RES cloud-init/reboot continuation and DCV setup are preserved. Before promotion, verify fresh GPU/DCV setup and a subsequent APT-triggered kernel rebuild and reboot.
 - `STUDIO_STANDALONE=true` isolates RES-only broker, cluster-setting and external identity dependencies while using DCV Linux `system` authentication.

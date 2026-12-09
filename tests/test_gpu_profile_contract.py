@@ -27,7 +27,7 @@ class GpuProfileContracts(unittest.TestCase):
                 self.assertEqual(props['RoleName'], 'StudioWorkstationSSMRole')
                 data = resources['Workstation']['Properties']['UserData']['Fn::Base64']['Fn::Sub']
                 grants = props['PolicyDocument']['Statement'][:2]
-                self.assertEqual(len(props['PolicyDocument']['Statement']), 4 if profile == 'gpu' else 2)
+                self.assertEqual(len(props['PolicyDocument']['Statement']), 5 if profile == 'gpu' else 3)
                 for (name, (key, version, _)), grant in zip(module.archive_sources(
                         module.PINNED_GPU_BUCKET, module.PINNED_GPU_PREFIX, profile).items(), grants):
                     self.assertIn(key, data)

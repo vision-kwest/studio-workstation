@@ -153,6 +153,8 @@ def main():
         if version:
             statement["Condition"] = {"StringEquals": {"s3:VersionId": version}}
         statements.append(statement)
+    statements.append({"Effect": "Allow", "Action": "s3:GetObject",
+                       "Resource": {"Fn::Sub": "arn:${AWS::Partition}:s3:::dcv-license.${AWS::Region}/*"}})
     if a.profile == "gpu":
         statements.extend(json.loads((ROOT.parent / "infra/res202606-nvidia-grid-read.policy.json").read_text())["Statement"])
     template["Resources"]["BootstrapReadPolicy"] = {

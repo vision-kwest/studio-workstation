@@ -271,7 +271,8 @@ resource ownership and absence; it does not run automatically on a create error.
 
 GPU sizes share the regional **Running On-Demand G and VT instances** vCPU quota.
 A running `g4dn.xlarge`, `g5.xlarge` or `g6.xlarge` uses 4 vCPUs, and
-`g4dn.2xlarge` needs 8. Running one of each size requires at least 12 vCPUs.
+`g4dn.2xlarge` needs 8. Running a 4-vCPU GPU alongside a `g4dn.2xlarge`
+requires at least 12 vCPUs.
 Free sufficient quota by stopping an unused GPU workstation,
 or request a quota increase before retrying. Optional failure diagnostics query
 CloudFormation events after the existing ownership-checked stop attempt.

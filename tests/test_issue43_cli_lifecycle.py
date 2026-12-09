@@ -65,6 +65,9 @@ class NamedLifecycleTests(CliFixture):
             self.assertRegex(name, r'^studio-bootstrap-[0-9a-f-]{36}$')
             self.assertEqual(template['Resources']['Workstation']['DependsOn'], ['BootstrapReadPolicy'])
             self.assertIn(name, self.aws.policies[cli.DEFAULT_PROFILE])
+            self.assertIn({'Effect': 'Allow', 'Action': 's3:GetObject',
+                           'Resource': 'arn:aws:s3:::dcv-license.us-east-1/*'},
+                          self.aws.policies[cli.DEFAULT_PROFILE][name]['Statement'])
         self.invoke('destroy', a['stack'])
         self.assertEqual(self.aws.policies[cli.DEFAULT_PROFILE], {
             **original, names[1]: self.aws.policies[cli.DEFAULT_PROFILE][names[1]]})
