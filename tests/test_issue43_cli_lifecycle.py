@@ -55,6 +55,44 @@ class CliFixture(unittest.TestCase):
 
 
 class NamedLifecycleTests(CliFixture):
+    def test_desktop_sudo_reconciles_on_create_start_and_explicit_repair(self):
+        def sudo_targets():
+            return [c[c.index('--instance-ids') + 1] for c in self.aws.calls
+                    if c[:2] == ('ssm', 'send-command') and 'Studio desktop owner sudo policy' in c]
+        for profile in ('cpu', 'gpu', 'publisher'):
+            name = profile + '-sudo'
+            self.aws.calls.clear()
+            selected = self.create(profile, name)
+            wanted = [] if profile == 'publisher' else [selected['instance']]
+            self.assertEqual(sudo_targets(), wanted)
+            self.invoke('stop', name)
+            self.aws.calls.clear()
+            with self.assertRaises(SystemExit):
+                self.invoke('repair-sudo', name)
+            self.assertEqual(sudo_targets(), [])
+            self.invoke('start', name)
+            self.assertEqual(sudo_targets(), wanted)
+            self.aws.calls.clear()
+            if profile == 'publisher':
+                with self.assertRaises(SystemExit):
+                    self.invoke('repair-sudo', name)
+            else:
+                self.assertIn('authorized', self.invoke('repair-sudo', name))
+            self.assertEqual(sudo_targets(), wanted)
+
+    def test_failed_sudo_check_leaves_desktop_available_and_explicit_repair_reports_failure(self):
+        self.create('gpu', 'art')
+        self.invoke('stop', 'art')
+        def fail_waiter(service, action, args):
+            if (service, action) == ('ssm', 'wait') and args[0] == 'command-executed':
+                raise subprocess.CalledProcessError(255, ['aws'], stderr='Command failed')
+        self.aws.before = fail_waiter
+        self.assertEqual(json.loads(self.invoke('start', 'art'))['state'], 'running')
+        self.assertIn('repair-sudo art', self.errors.getvalue())
+        with self.assertRaises(SystemExit):
+            self.invoke('repair-sudo', 'art')
+        self.assertIn('Inspect SSM command', self.errors.getvalue())
+
     def test_bootstrap_permissions_are_stack_owned_and_delete_independently(self):
         original = copy.deepcopy(self.aws.policies[cli.DEFAULT_PROFILE])
         a, b = self.create('gpu', 'permissions-a'), self.create('cpu', 'permissions-b')

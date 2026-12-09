@@ -295,6 +295,21 @@ def wait_dcv(stack, region, *, attempts=24, sleep=time.sleep):
             sleep(10)
 
 
+def repair_desktop_sudo(iid, region):
+    """Restore the local console owner's Ubuntu admin group and verify apt authorization."""
+    commands = (ROOT / "scripts/repair_desktop_sudo.sh").read_text().splitlines()
+    progress.stage("Checking desktop owner sudo access")
+    sent = aws(region, "ssm", "send-command", "--instance-ids", iid, "--document-name", "AWS-RunShellScript",
+               "--parameters", json.dumps({"commands": commands, "executionTimeout": ["30"]}),
+               "--timeout-seconds", "60", "--comment", "Studio desktop owner sudo policy")
+    command_id = sent["Command"]["CommandId"]
+    try:
+        aws(region, "ssm", "wait", "command-executed", "--command-id", command_id, "--instance-id", iid)
+    except subprocess.CalledProcessError as exc:
+        raise RuntimeError(f"Desktop sudo verification failed on {iid}. Inspect SSM command {command_id}: "
+                           + error_message(exc)) from exc
+
+
 def ready_desktop(stack, region, *, gpu):
     """Keep a usable desktop when optional hostname setup cannot finish."""
     from runtime import independent_eip
@@ -314,6 +329,11 @@ def ready_desktop(stack, region, *, gpu):
     if not endpoint["trusted"]:
         progress.stage("IP certificate warning expected. To assign or transfer the trusted hostname: "
                        f"python3 studio workstation hostname assign {stack}")
+    try:
+        repair_desktop_sudo(instance_id(stack, region), region)
+    except (RuntimeError, subprocess.CalledProcessError) as exc:
+        print(f"WARNING: {error_message(exc)}. Retry with: python3 studio workstation repair-sudo {stack}",
+              file=sys.stderr, flush=True)
     return endpoint
 
 
@@ -484,6 +504,13 @@ def command(args):
     selected = context(aws, args.region, args.stack)
     iid = selected["instance"]
     profile = selected["profile"]
+    if args.action == "repair-sudo":
+        if profile == "publisher" or selected["state"] != "running":
+            raise ValueError("repair-sudo requires a running CPU or GPU desktop")
+        repair_desktop_sudo(iid, args.region)
+        print("Desktop owner is authorized to install packages with sudo. "
+              "Log out of GNOME and back in to refresh existing sessions.")
+        return
     if args.action == "status":
         result = describe(args.stack, args.region, with_expiration=True)
         print(json.dumps(result, indent=2))
@@ -568,7 +595,7 @@ def main(argv=None):
     p.add_argument("--quiet", "--no-progress", dest="no_progress", action="store_true", help="Suppress progress on stderr")
     sub = p.add_subparsers(dest="action", required=True)
     for action in ("list", "profiles", "profile", "hostname", "create", "status", "start", "stop", "connect",
-                   "destroy", "check-ready", "extend-expiration", "run", "result"):
+                   "destroy", "check-ready", "repair-sudo", "extend-expiration", "run", "result"):
         s = sub.add_parser(action)
         s.add_argument("--quiet", "--no-progress", dest="no_progress", action="store_true", default=argparse.SUPPRESS)
         s.add_argument("--region", default=DEFAULT_REGION)

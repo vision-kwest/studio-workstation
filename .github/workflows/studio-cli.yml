@@ -7,6 +7,8 @@ on:
     paths:
       - 'studio'
       - 'scripts/studio_workstation_cli.py'
+      - 'scripts/repair_desktop_sudo.sh'
+      - 'tests/check_desktop_sudo.sh'
       - 'runtime/cli_progress.py'
       - 'tests/test_cli_progress.py'
       - 'tests/test_installation_activity.py'
@@ -57,6 +59,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends python3-gi desktop-file-utils
+      - name: Verify password-authenticated desktop sudo on Ubuntu
+        run: sudo bash tests/check_desktop_sudo.sh
       - run: python3 -m unittest discover -s tests -p test_studio_workstation_cli.py -v
       - run: python3 -m unittest discover -s tests -p test_issue43_cli_lifecycle.py -v
       - run: python3 -m unittest discover -s tests -p test_workstation_inventory.py -v

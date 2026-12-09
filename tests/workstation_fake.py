@@ -404,6 +404,7 @@ class AWS:
                 return {}
             if action=='get-automation-execution':return {'AutomationExecution':self.automations[val('--automation-execution-id')]}
             if action=='send-command':return {'Command':{'CommandId':str(uuid.UUID(int=99))}}
+            if action=='wait' and args[0]=='command-executed':return {}
             if action=='get-command-invocation':return {'Status':'Success','ResponseCode':0,
                 'StandardOutputContent':'STUDIO_ISSUE43_GPU_TLS_READY\n'+acm.MARKER+'\n','StandardErrorContent':''}
         raise AssertionError((service,action,args))

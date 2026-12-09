@@ -42,6 +42,12 @@ The shipped Comfy template uses name `StudioComfyUI` and path `/studio/apps/comf
 
 The renderer adds the selected CPU/GPU desktop account to Ubuntu's native `sudo` group after account creation, including an existing-account bootstrap retry. Initial password locking/enrollment and other group memberships are preserved. Ubuntu's password-required sudo policy is reused. RES 2026.06 commit `1f526a241fb293a29fb018f08ccf81c100c05a42` and its standalone bootstrap, driver handling, DCV and reboot continuation remain unchanged; the standalone path already skips directory-service sudoers configuration. Live desktop password authentication remains a separate acceptance check.
 
+Issue #187 extends this policy to retained desktops through the named lifecycle
+CLI. After DCV becomes available, the CLI reconciles group membership for the
+local UID 2000 console owner and queries sudo's effective apt install policy.
+The same command can run on demand through `repair-sudo`. The RES archives
+and account enrollment code are unchanged.
+
 ## Default desktop SSH access (Issue #70)
 
 The owner approved public IPv4 SSH for all future CPU/GPU desktops. The existing

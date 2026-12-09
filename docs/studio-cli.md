@@ -158,30 +158,35 @@ verified on the deployed change; a listening port alone is not authentication pr
 
 ### Desktop administrator access
 
-New CPU/GPU workstations add the selected desktop account to Ubuntu's `sudo` group.
-Commands such as `sudo apt-get install ripgrep` use the same Linux password as DCV
-login. Initial password enrollment remains required; AWS credentials are separate.
+CPU and GPU desktops use Ubuntu's password-protected `sudo` group. The CLI checks
+the local console owner's package-install permission after create and start. It
+restores missing group membership on retained workstations as well.
 
-For an existing running workstation, open its administrative SSM session:
-
-```bash
-python3 studio workstation connect NAME --ssm
-```
-
-In that guest session, run the following (substitute a custom desktop username if used):
+To apply the same repair to a running workstation from CloudShell:
 
 ```bash
-sudo usermod -aG sudo workstation
-sudo -l -U workstation
+python3 studio workstation repair-sudo NAME
 ```
 
-Log out of the GNOME desktop and log back in to refresh group membership;
-disconnecting the DCV viewer alone keeps the existing desktop session. In the
-fresh desktop terminal, `sudo -k` followed by `sudo -v` checks your password, and
-`sudo id -u` should print `0`. Updating the repository or restarting an existing
-workstation does not rerun initial account setup. Roll back only this grant from
-the administrative SSM session with `sudo gpasswd -d workstation sudo`, then log
-in again. Publisher accounts and shared EFS permissions are unchanged.
+If the desktop was already open, log out of GNOME and log back in. Disconnecting
+the DCV viewer keeps the same session and groups. In a fresh desktop terminal,
+enter your Linux/DCV password at the sudo prompt:
+
+```bash
+sudo -k
+sudo id -u             # prints 0 after authentication
+sudo apt install gimp
+```
+
+The repair preserves the password. For a locked or unenrolled account, open
+`python3 studio workstation connect NAME --ssm` and run `sudo passwd workstation`
+interactively. The SSM command ID in a repair failure identifies its AWS log.
+For rollback, revert the CLI change, then remove the grant from an administrative
+SSM session with `sudo gpasswd -d workstation sudo` and log in again.
+
+The headless publisher uses `connect NAME --ssm` for administration. The default
+Session Manager login, `ssm-user`, receives sudo access from the agent when the
+first session opens. Run `sudo id -u` there to verify it. [AWS Session Manager administrator permissions](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-getting-started-ssm-user-permissions.html)
 
 ### Ubuntu update prompts
 
