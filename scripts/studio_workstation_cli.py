@@ -213,7 +213,7 @@ def gpu_ready(stack, region, *, gpu=True):
         if result["Status"] == "Success":
             progress.activity(result.get("StandardOutputContent", ""))
             progress.checkpoint(None)
-            progress.stage("Ready: RES/DCV, shared software and application launchers" + (", Tesla T4 OpenGL" if gpu else ""))
+            progress.stage("Ready: RES/DCV, shared software and application launchers" + (", NVIDIA OpenGL" if gpu else ""))
             return
         if result["Status"] in ("Failed", "Cancelled", "TimedOut"):
             progress.activity(result.get("StandardOutputContent", ""))
@@ -613,7 +613,7 @@ def main(argv=None):
             s.add_argument("--vpc-id", default=DEFAULT_VPC)
             s.add_argument("--subnet-id", default=DEFAULT_SUBNET)
             s.add_argument("--instance-profile")
-            s.add_argument("--instance-type", choices=["m7i.large", "m7i.xlarge", "g4dn.xlarge", "g4dn.2xlarge"])
+            s.add_argument("--instance-type", choices=["m7i.large", "m7i.xlarge", "g4dn.xlarge", "g4dn.2xlarge", "g5.xlarge", "g6.xlarge"])
             s.add_argument("--disk-size", type=int)
             s.add_argument("--security-group-id", help="Publisher's existing EFS client security group")
             s.add_argument("--client-cidr", default="0.0.0.0/0")

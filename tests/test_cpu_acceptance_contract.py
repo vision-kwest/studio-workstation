@@ -51,7 +51,7 @@ count=0
         cidr=template["Parameters"]["ClientCidr"]
         self.assertEqual(cidr["Default"],"0.0.0.0/0")
         import re
-        for valid in ("0.0.0.0/0","76.166.163.7/32","192.168.1.0/24"):
+        for valid in ("0.0.0.0/0","198.51.100.17/32","192.168.1.0/24"):
             self.assertIsNotNone(re.fullmatch(cidr["AllowedPattern"],valid))
         for invalid in ("999.999.999.999/32","1.2.3.4/33","not-a-cidr"):
             self.assertIsNone(re.fullmatch(cidr["AllowedPattern"],invalid))

@@ -22,21 +22,28 @@ cd studio-workstation
 git checkout main
 python3 -m pip install -r requirements.txt
 python3 studio workstation profiles
-python3 studio workstation create --profile gpu --name art --dry-run
-python3 studio workstation create --profile gpu --name art --expires-in 8h
+python3 studio workstation create --profile gpu --dry-run
+python3 studio workstation create --profile gpu --expires-in 8h
 python3 studio workstation list
-python3 studio workstation connect art
+read -r -p "Workstation name from create/list: " WORKSTATION_NAME
+python3 studio workstation connect "$WORKSTATION_NAME"
 ```
+
+For native BF16 workflows, select `--instance-type g5.xlarge` (NVIDIA A10G)
+or `--instance-type g6.xlarge` (NVIDIA L4) with `--profile gpu`.
+Both offer 24 GB of advertised GPU memory and 16 GiB of host RAM.
+See the [GPU profile](docs/gpu-workstation-profile.md#gpu-types-and-bf16)
+for hardware comparisons, ComfyUI precision settings and validation status.
 
 Use the authorized account and `us-east-1`. Create is billable without `--dry-run`.
 Omit `--name` for a generated name. No user cleanup token or disk-cleanup delay.
 CPU/GPU create/start automatically uses `dcv.kwesidavis.com` when it is unassigned.
-An existing owner keeps it, even if stopped. `connect art` automatically returns
+An existing owner keeps it, even if stopped. `connect "$WORKSTATION_NAME"` automatically returns
 the verified trusted hostname for its owner, or the current public-IP URL otherwise;
 you do not need `--hostname`. Publishers and dry runs do not claim the hostname.
 CPU/GPU creates provide writable shared EFS at `/studio` and optional Rez setup.
 All profiles accept `--expires-in` and stop the instance while preserving saved local files.
-For example: `python3 studio workstation create --profile cpu --name ayo --expires-in 4h`.
+For example: `python3 studio workstation create --profile cpu --expires-in 4h`.
 CPU and GPU desktops default to `150m` from readiness. Choose a different positive whole
 duration in minutes, hours or days with `--expires-in`. Publishers opt in with the same option.
 Use `--no-studio-software` to skip Rez and the Ollama startup service; shared storage still follows DCV setup.
@@ -53,11 +60,11 @@ source, local copies and refresh timing. DCV login remains independent of SSH.
 New desktops need a unique Linux password set interactively:
 
 ```bash
-python3 studio workstation connect art --ssm
+python3 studio workstation connect "$WORKSTATION_NAME" --ssm
 sudo passwd workstation
 ```
 
-Open the URL from `connect art` and log in as `workstation`, not with AWS credentials.
+Open the URL from `connect "$WORKSTATION_NAME"` and log in as `workstation`, not with AWS credentials.
 New CPU/GPU desktop accounts can use `sudo` with that same Linux password for
 system administration. See [administrator access](docs/studio-cli.md#desktop-administrator-access)
 for the one-time change on an existing workstation.
@@ -68,8 +75,8 @@ automatic assignment:
 
 ```bash
 python3 studio workstation hostname status
-python3 studio workstation hostname assign art
-python3 studio workstation connect art
+python3 studio workstation hostname assign "$WORKSTATION_NAME"
+python3 studio workstation connect "$WORKSTATION_NAME"
 ```
 
 Assignment intentionally transfers the hostname from its current Studio owner. Automatic setup
@@ -89,12 +96,12 @@ On an existing workstation without the local command link, use `/studio/bin/stud
 ## Daily operations
 
 ```bash
-python3 studio workstation status art
-python3 studio workstation stop art
-python3 studio workstation start art --expires-in 1d
-python3 studio workstation connect art
-python3 studio workstation extend-expiration art --additional-minutes 480
-python3 studio workstation destroy art
+python3 studio workstation status "$WORKSTATION_NAME"
+python3 studio workstation stop "$WORKSTATION_NAME"
+python3 studio workstation start "$WORKSTATION_NAME" --expires-in 1d
+python3 studio workstation connect "$WORKSTATION_NAME"
+python3 studio workstation extend-expiration "$WORKSTATION_NAME" --additional-minutes 480
+python3 studio workstation destroy "$WORKSTATION_NAME"
 ```
 
 CLI stop/destroy releases only the selected owner's hostname. With the shared

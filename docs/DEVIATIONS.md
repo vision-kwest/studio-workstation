@@ -84,6 +84,26 @@ GPU-family path, pinned archives, AMI, storage and native stop schedules. No
 upstream provisioning code changes. Issue #149 records validation results and
 remaining live acceptance.
 
+## A10G and L4 GPU workstations (Issue #190)
+
+The persistent GPU profile accepts `g5.xlarge` and `g6.xlarge` through the CLI,
+rendered CloudFormation parameters and inventory. Shared readiness checks verify
+T4, A10G or L4 hardware and accelerated OpenGL before the AWS lifetime handoff.
+A failed NVIDIA probe propagates even if it prints a recognizable GPU name.
+RES 2026.06 commit `1f526a241fb293a29fb018f08ccf81c100c05a42` already dispatches
+`g5` and `g6` through `install_nvidia_grid_drivers` in
+`source/idea/idea-bootstrap/resources/scripts/dcv/linux/gpu_drivers.sh`.
+The existing pinned bootstrap, driver IAM policy and `STUDIO_GPU_FAMILIES`
+configuration provide that path. Validation is recorded in Issue #190.
+
+Live G5 acceptance exposed a missing DCV license-bucket permission on the shared
+workstation role. CPU/GPU stacks now add the regional `s3:GetObject` grant to their
+existing `BootstrapReadPolicy`. This restores the RES host-role licensing contract
+from `source/idea/infrastructure/install/policies/virtual_desktop_dcv_host_policy.py`
+and its `infra_utils/arn_builder.py` bucket definitions, using the narrower read
+documented in [AWS DCV licensing](https://docs.aws.amazon.com/dcv/latest/adminguide/setting-up-license.html).
+Publisher rendering and guest installation are unchanged.
+
 ## Creation failure diagnostics (Issue #151)
 
 The guarded-create error path reports CloudFormation resource failure reasons and

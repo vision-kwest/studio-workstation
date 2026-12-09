@@ -282,10 +282,14 @@ runuser() { shift 3; "$@"; }
 
     def test_gpu_probe_follows_login_and_rejects_missing_ambiguous_or_broken_graphics(self):
         checks = lifetime.checks(True)
-        probes = checks[checks.index("echo 'Checking NVIDIA OpenGL'"):checks.index("echo 'Checking shared software setup'")]
-        for case in ('greeter', 'user', 'missing-auth', 'multiple-auth', 'missing-socket',
-                     'multiple-sockets', 'software-renderer', 'probe-error'):
-            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+        probes = checks[checks.index("echo 'Checking NVIDIA GPU'"):checks.index("echo 'Checking shared software setup'")]
+        cases = [(case, 'Tesla T4') for case in (
+            'greeter', 'user', 'missing-auth', 'multiple-auth', 'missing-socket',
+            'multiple-sockets', 'software-renderer', 'probe-error', 'missing-gpu', 'smi-error', 'missing-xorg')]
+        cases += [('user', gpu) for gpu in ('NVIDIA T4', 'NVIDIA A10G', 'NVIDIA L4')]
+        cases.append(('unsupported-gpu', 'NVIDIA L40'))
+        for case, gpu in cases:
+            with self.subTest(case=case, gpu=gpu), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 number, uid = (0, 119) if case == 'greeter' else (1, 2000)
                 auth = root / str(uid) / 'gdm/Xauthority'
@@ -296,7 +300,9 @@ runuser() { shift 3; "$@"; }
                 for display in ([] if case == 'missing-socket' else [number, 2] if case == 'multiple-sockets' else [number]):
                     # An inert socket inode exercises Bash -S without opening a network socket.
                     os.mknod(root / f'X{display}', stat.S_IFSOCK | 0o600)
-                stub = '''ps() { printf '%s\\n' "$XORG_ARGS"; }
+                stub = '''nvidia-smi() { printf '%s\\n' "$GPU_OUTPUT"; return "$SMI_EXIT"; }
+pgrep() { return "$XORG_EXIT"; }
+ps() { printf '%s\\n' "$XORG_ARGS"; }
 glxinfo() {
   test "$DISPLAY" = "$EXPECTED_DISPLAY" || return 1
   test "$XAUTHORITY" = "$EXPECTED_AUTH" || return 1
@@ -309,7 +315,10 @@ glxinfo() {
                 result = subprocess.run(['bash', '-eu'], input=script.replace('/tmp/.X11-unix/', tmp + '/'),
                     text=True, capture_output=True, env={**os.environ, 'XORG_ARGS': xorg,
                         'EXPECTED_DISPLAY': f':{number}', 'EXPECTED_AUTH': str(auth),
-                        'RENDERER': 'llvmpipe' if case == 'software-renderer' else 'Tesla T4/PCIe/SSE2',
+                        'GPU_OUTPUT': '' if case == 'missing-gpu' else f'GPU 0: {gpu} (UUID: GPU-test)',
+                        'SMI_EXIT': '9' if case == 'smi-error' else '0',
+                        'XORG_EXIT': '1' if case == 'missing-xorg' else '0',
+                        'RENDERER': 'llvmpipe' if case == 'software-renderer' else gpu + '/PCIe/SSE2',
                         'GL_EXIT': '9' if case == 'probe-error' else '0'})
                 ready = case in ('greeter', 'user')
                 self.assertEqual(result.returncode == 0, ready, result.stderr)

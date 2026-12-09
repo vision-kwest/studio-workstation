@@ -24,16 +24,19 @@ python3 studio workstation profiles
 python3 studio workstation profile gpu
 ```
 
-`cpu` supports `m7i.large`/`m7i.xlarge`; `gpu` supports `g4dn.xlarge`/`g4dn.2xlarge` with pinned
+`cpu` supports `m7i.large`/`m7i.xlarge`; `gpu` supports `g4dn.xlarge`, `g4dn.2xlarge`,
+`g5.xlarge` and `g6.xlarge` with pinned
 Ubuntu 24.04/RES 2026.06 releases. `publisher` uses `m7i.large`, its dedicated
 `StudioEfsCiPublisher` instance profile, existing EFS client group and SSM; it has
 no desktop or trusted-hostname claim. Discovery does not start resources or fetch
 live prices. The supported region, subnet and IAM profiles remain validated inputs.
 
-GPU defaults to `g4dn.xlarge`. Select `--instance-type g4dn.2xlarge` during creation
-for the larger size within the same profile. Existing workstations are not resized.
-Use the updated CLI for all lifecycle operations on the larger size; `start`,
-`stop`, `status` and expiration commands discover its size from AWS.
+GPU defaults to `g4dn.xlarge`. Select `--instance-type` during creation to choose
+`g4dn.2xlarge` for 32 GiB host RAM, or `g5.xlarge`/`g6.xlarge` for native BF16
+and 24 GB advertised GPU memory. The latter two have 16 GiB host RAM.
+Use the updated CLI for lifecycle operations on these types. `start`, `stop`,
+`status` and expiration commands discover the deployed type from AWS.
+See [GPU types and BF16](gpu-workstation-profile.md#gpu-types-and-bf16).
 
 ## Studio environment on the desktop
 
@@ -50,13 +53,16 @@ exit
 ## Create, list and connect
 
 ```bash
-python3 studio workstation create --profile gpu --name art --dry-run
-python3 studio workstation create --profile gpu --name art --expires-in 8h
-python3 studio workstation create --profile gpu --name resolve --instance-type g4dn.2xlarge --expires-in 8h
-python3 studio workstation create --profile cpu --name ayo --expires-in 4h
+python3 studio workstation create --profile gpu --dry-run
+python3 studio workstation create --profile gpu --expires-in 8h
+python3 studio workstation create --profile gpu --instance-type g4dn.2xlarge --expires-in 8h
+python3 studio workstation create --profile gpu --instance-type g5.xlarge --expires-in 4h
+python3 studio workstation create --profile gpu --instance-type g6.xlarge --expires-in 4h
+python3 studio workstation create --profile cpu --expires-in 4h
 python3 studio workstation list
-python3 studio workstation status art
-python3 studio workstation connect art
+read -r -p "Workstation name from create/list: " WORKSTATION_NAME
+python3 studio workstation status "$WORKSTATION_NAME"
+python3 studio workstation connect "$WORKSTATION_NAME"
 ```
 
 Omit `--name` to generate a unique `studio-PROFILE-ID` name. The workstation name is
@@ -87,12 +93,12 @@ or organizational policies can block bypassing certificate warnings.
 Set the Linux `workstation` password privately, once per new desktop:
 
 ```bash
-python3 studio workstation connect art --ssm
+python3 studio workstation connect "$WORKSTATION_NAME" --ssm
 # In the guest, interactively; never put the password in user data or a command log:
 sudo passwd workstation
 ```
 
-Then open the URL from `connect art` in your browser and log in as `workstation`.
+Then open the URL from `connect "$WORKSTATION_NAME"` in your browser and log in as `workstation`.
 SSM is administrative access, not a substitute for a working DCV login page.
 CPU/GPU create mounts the existing EFS read/write at `/opt/studio/packages` and
 exposes its user-owned `shared` directory as `/studio`. New desktop accounts use
@@ -228,10 +234,10 @@ Updating the repository does not retrofit an existing workstation's user data.
 ## Stop, restart and explicit destruction
 
 ```bash
-python3 studio workstation stop art
-python3 studio workstation start art --expires-in 1d
-python3 studio workstation check-ready art
-python3 studio workstation destroy art
+python3 studio workstation stop "$WORKSTATION_NAME"
+python3 studio workstation start "$WORKSTATION_NAME" --expires-in 1d
+python3 studio workstation check-ready "$WORKSTATION_NAME"
+python3 studio workstation destroy "$WORKSTATION_NAME"
 ```
 
 Manual stop and expiration preserve the same EC2 instance, CloudFormation
@@ -265,8 +271,10 @@ to remove those safeguards before reusing the name. This explicit cleanup checks
 resource ownership and absence; it does not run automatically on a create error.
 
 GPU sizes share the regional **Running On-Demand G and VT instances** vCPU quota.
-A running `g4dn.xlarge` uses 4 vCPUs and `g4dn.2xlarge` needs 8, so running both
-requires at least 12. Free sufficient quota by stopping an unused GPU workstation,
+A running `g4dn.xlarge`, `g5.xlarge` or `g6.xlarge` uses 4 vCPUs, and
+`g4dn.2xlarge` needs 8. Running a 4-vCPU GPU alongside a `g4dn.2xlarge`
+requires at least 12 vCPUs.
+Free sufficient quota by stopping an unused GPU workstation,
 or request a quota increase before retrying. Optional failure diagnostics query
 CloudFormation events after the existing ownership-checked stop attempt.
 
@@ -300,11 +308,11 @@ suppressed by `--quiet`/`--no-progress`. Publisher creation omits this desktop r
 For example, a stop can show the following (illustrative elapsed times):
 
 ```text
-[2026-11-17T21:10:00+00:00] stop scope=art elapsed=0.0s stage=Validating request last=not observed last_age=unknown | started
-[2026-11-17T21:10:01+00:00] stop scope=art elapsed=1.0s stage=Stopping EC2 last=ec2:stopping last_age=0.0s | observed
-[2026-11-17T21:10:10+00:00] stop scope=art elapsed=10.0s stage=Waiting for ec2 instance-stopped last=ec2:stopping last_age=9.0s | heartbeat
-[2026-11-17T21:10:20+00:00] stop scope=art elapsed=20.0s stage=Waiting for ec2 instance-stopped last=ec2:stopping last_age=19.0s | heartbeat
-[2026-11-17T21:10:22+00:00] stop scope=art elapsed=22.0s stage=AWS waiter confirmed: ec2 instance-stopped last=ec2:stopping last_age=21.0s | progress
+[2026-11-17T21:10:00+00:00] stop scope=<workstation-name> elapsed=0.0s stage=Validating request last=not observed last_age=unknown | started
+[2026-11-17T21:10:01+00:00] stop scope=<workstation-name> elapsed=1.0s stage=Stopping EC2 last=ec2:stopping last_age=0.0s | observed
+[2026-11-17T21:10:10+00:00] stop scope=<workstation-name> elapsed=10.0s stage=Waiting for ec2 instance-stopped last=ec2:stopping last_age=9.0s | heartbeat
+[2026-11-17T21:10:20+00:00] stop scope=<workstation-name> elapsed=20.0s stage=Waiting for ec2 instance-stopped last=ec2:stopping last_age=19.0s | heartbeat
+[2026-11-17T21:10:22+00:00] stop scope=<workstation-name> elapsed=22.0s stage=AWS waiter confirmed: ec2 instance-stopped last=ec2:stopping last_age=21.0s | progress
 ```
 
 The command then reports EIP/certificate cleanup and finishes with total elapsed
@@ -352,9 +360,9 @@ desktop with an AWS-managed lifetime, its stop deadline remains armed after the
 CLI reports the failure. This diagnostic does not restart or repair bootstrap.
 
 ```bash
-python3 studio workstation stop art > stop.json
-python3 studio workstation stop art --no-progress > stop.json
-python3 studio workstation --quiet stop art > stop.json
+python3 studio workstation stop "$WORKSTATION_NAME" > stop.json
+python3 studio workstation stop "$WORKSTATION_NAME" --no-progress > stop.json
+python3 studio workstation --quiet stop "$WORKSTATION_NAME" > stop.json
 ```
 
 Successful create/start/stop/destroy/readiness commands keep their final JSON on
@@ -416,8 +424,8 @@ local saved work remains available. Publisher duration still begins after
 infrastructure creation and before a later start.
 
 ```bash
-python3 studio workstation status art
-python3 studio workstation extend-expiration art --additional-minutes 480
+python3 studio workstation status "$WORKSTATION_NAME"
+python3 studio workstation extend-expiration "$WORKSTATION_NAME" --additional-minutes 480
 ```
 
 An extension immediately moves the current deadline by a positive whole number
@@ -468,8 +476,8 @@ migration of a running workstation or its active installation.
 
 ```bash
 python3 studio workstation hostname status
-python3 studio workstation hostname assign art
-python3 studio workstation connect art
+python3 studio workstation hostname assign "$WORKSTATION_NAME"
+python3 studio workstation connect "$WORKSTATION_NAME"
 python3 studio workstation hostname release
 ```
 
@@ -511,18 +519,19 @@ explicit assignment remains available for an intentional transfer or retry.
 ## Publisher
 
 ```bash
-python3 studio workstation create --profile publisher --name publish \
+python3 studio workstation create --profile publisher \
   --security-group-id sg-004ad23682c7db931
-python3 studio workstation check-ready publish
-python3 studio workstation run publish --operation check
-python3 studio workstation run publish --operation build \
+read -r -p "Publisher name from create/list: " PUBLISHER_NAME
+python3 studio workstation check-ready "$PUBLISHER_NAME"
+python3 studio workstation run "$PUBLISHER_NAME" --operation check
+python3 studio workstation run "$PUBLISHER_NAME" --operation build \
   --recipe-repo vision-kwest/RECIPE_REPOSITORY \
   --recipe-ref FULL_40_CHARACTER_COMMIT_SHA --recipe-path recipes/BUILD.sh
-python3 studio workstation result publish --command-id COMMAND_UUID
-python3 studio workstation run publish --operation promote-test --package usd --version 26.05
-python3 studio workstation run publish --operation promote-prod --package usd --version 26.05
-python3 studio workstation stop publish
-python3 studio workstation destroy publish
+python3 studio workstation result "$PUBLISHER_NAME" --command-id COMMAND_UUID
+python3 studio workstation run "$PUBLISHER_NAME" --operation promote-test --package usd --version 26.05
+python3 studio workstation run "$PUBLISHER_NAME" --operation promote-prod --package usd --version 26.05
+python3 studio workstation stop "$PUBLISHER_NAME"
+python3 studio workstation destroy "$PUBLISHER_NAME"
 ```
 
 The existing publisher SG is an input, not a newly created/deleted resource.

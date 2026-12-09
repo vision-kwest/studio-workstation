@@ -65,6 +65,9 @@ class NamedLifecycleTests(CliFixture):
             self.assertRegex(name, r'^studio-bootstrap-[0-9a-f-]{36}$')
             self.assertEqual(template['Resources']['Workstation']['DependsOn'], ['BootstrapReadPolicy'])
             self.assertIn(name, self.aws.policies[cli.DEFAULT_PROFILE])
+            self.assertIn({'Effect': 'Allow', 'Action': 's3:GetObject',
+                           'Resource': 'arn:aws:s3:::dcv-license.us-east-1/*'},
+                          self.aws.policies[cli.DEFAULT_PROFILE][name]['Statement'])
         self.invoke('destroy', a['stack'])
         self.assertEqual(self.aws.policies[cli.DEFAULT_PROFILE], {
             **original, names[1]: self.aws.policies[cli.DEFAULT_PROFILE][names[1]]})
@@ -132,7 +135,8 @@ class NamedLifecycleTests(CliFixture):
 
     def test_instance_type_must_match_profile_before_any_aws_call(self):
         for profile, instance_type in (('cpu', 'g4dn.2xlarge'), ('publisher', 'g4dn.2xlarge'),
-                                       ('gpu', 'm7i.large'), ('gpu', 'g4dn.4xlarge')):
+                                       ('cpu', 'g5.xlarge'), ('publisher', 'g6.xlarge'),
+                                       ('gpu', 'm7i.large'), ('gpu', 'g4dn.4xlarge'), ('gpu', 'g6.2xlarge')):
             with self.subTest(profile=profile, instance_type=instance_type), self.assertRaises(SystemExit):
                 self.invoke('create', '--profile', profile, '--instance-type', instance_type)
         self.assertEqual(self.aws.calls, [])
@@ -154,32 +158,32 @@ class NamedLifecycleTests(CliFixture):
         self.assertEqual(self.aws.writes,[])
 
     def test_two_gpu_and_cpu_names_select_their_own_stack_and_instance(self):
-        a=self.create('gpu','art');b=self.create('gpu','ai');c=self.create('cpu','edit')
+        a=self.create('gpu','test-gpu-primary');b=self.create('gpu','test-gpu-secondary');c=self.create('cpu','test-cpu')
         self.assertEqual(len({x['stack_id'] for x in (a,b,c)}),3)
         self.assertEqual(len({x['instance'] for x in (a,b,c)}),3)
         self.assertEqual(self.aws.address.get('InstanceId'),a['instance'])
         self.assertEqual(sum(r['hostname_owner'] for r in json.loads(self.invoke('list'))),1)
-        self.invoke('stop','art')
+        self.invoke('stop','test-gpu-primary')
         self.assertEqual(self.aws.vms[a['instance']]['State']['Name'],'stopped')
         self.assertEqual(self.aws.vms[b['instance']]['State']['Name'],'running')
         self.assertEqual(json.loads(self.invoke('status','--stack',b['stack_id']))['instance'],b['instance'])
         rows=json.loads(self.invoke('list'))
-        self.assertEqual({r['name'] for r in rows},{'art','ai','edit'})
+        self.assertEqual({r['name'] for r in rows},{'test-gpu-primary','test-gpu-secondary','test-cpu'})
         self.assertEqual(sum(r['hostname_owner'] for r in rows),0)
 
     def test_stop_start_preserves_disks_and_does_not_transfer_hostname(self):
-        a=self.create('gpu','art');b=self.create('gpu','ai')
-        self.invoke('hostname','assign','ai')
+        a=self.create('gpu','test-gpu-primary');b=self.create('gpu','test-gpu-secondary')
+        self.invoke('hostname','assign','test-gpu-secondary')
         owner=dict(self.aws.address)
         disks=list(self.aws.volumes)
-        self.invoke('stop','art');self.invoke('start','art')
+        self.invoke('stop','test-gpu-primary');self.invoke('start','test-gpu-primary')
         self.assertEqual(list(self.aws.volumes),disks)
         self.assertEqual(self.aws.address,owner)
-        self.assertNotIn(h.HOST,self.invoke('connect','art'))
-        self.assertIn(h.HOST,self.invoke('connect','ai'))
+        self.assertNotIn(h.HOST,self.invoke('connect','test-gpu-primary'))
+        self.assertIn(h.HOST,self.invoke('connect','test-gpu-secondary'))
 
     def test_create_does_not_steal_hostname_or_request_acm(self):
-        a=self.create('cpu','edit')
+        a=self.create('cpu','test-cpu')
         before=dict(self.aws.address);self.aws.calls=[]
         for profile in ('cpu','gpu'):
             result=json.loads(self.invoke('create','--profile',profile,'--name',profile+'-other'))
@@ -235,10 +239,10 @@ class NamedLifecycleTests(CliFixture):
         assign.assert_not_called()
 
     def test_local_readiness_failure_preserves_server_owned_setup(self):
-        a=self.create('cpu','edit')
+        a=self.create('cpu','test-cpu')
         cli.wait_gpu_bootstrap.side_effect=RuntimeError('not ready')
-        with self.assertRaises(SystemExit):self.create('gpu','art')
-        b=inventory.context(self.aws,h.REGION,'art')
+        with self.assertRaises(SystemExit):self.create('gpu','test-gpu-primary')
+        b=inventory.context(self.aws,h.REGION,'test-gpu-primary')
         self.assertEqual(b['state'],'running')
         self.assertEqual(self.aws.vms[a['instance']]['State']['Name'],'running')
         self.assertEqual(set(self.aws.schedules), {'studio-stop-' + c['token'] for c in (a, b)})
@@ -255,21 +259,21 @@ class NamedLifecycleTests(CliFixture):
         self.assertEqual(inventory.context(self.aws, h.REGION, 'private-error')['state'], 'running')
 
     def test_missing_guard_blocks_restart_but_does_not_block_stop(self):
-        a=self.create('gpu','art');self.aws.schedules.clear()
-        self.invoke('stop','art');self.aws.calls=[]
-        with self.assertRaises(SystemExit):self.invoke('start','art')
+        a=self.create('gpu','test-gpu-primary');self.aws.schedules.clear()
+        self.invoke('stop','test-gpu-primary');self.aws.calls=[]
+        with self.assertRaises(SystemExit):self.invoke('start','test-gpu-primary')
         self.assertFalse(any(c[1]=='start-instances' for c in self.aws.calls))
 
     def test_foreign_eip_does_not_prevent_cost_stopping(self):
-        a=self.create('gpu','art')
+        a=self.create('gpu','test-gpu-primary')
         self.aws.address.update(InstanceId='i-0ffffffffffffffff',AssociationId='foreign',NetworkInterfaceId='foreign')
-        self.invoke('stop','art')
+        self.invoke('stop','test-gpu-primary')
         self.assertEqual(self.aws.vms[a['instance']]['State']['Name'],'stopped')
         self.assertEqual(self.aws.address['InstanceId'],'i-0ffffffffffffffff')
 
     def test_duplicate_name_never_updates_existing_workstation(self):
-        self.create('gpu','art');self.aws.calls=[]
-        with self.assertRaises(SystemExit):self.create('gpu','art')
+        self.create('gpu','test-gpu-primary');self.aws.calls=[]
+        with self.assertRaises(SystemExit):self.create('gpu','test-gpu-primary')
         self.assertEqual(self.aws.writes,[])
 
     def test_quota_rollback_reports_resource_failure_and_safe_retry_to_cli(self):
@@ -323,26 +327,26 @@ class NamedLifecycleTests(CliFixture):
     def test_wrong_identity_or_profile_fails_before_mutation(self):
         for kind in ('stack-id','profile','instance-type','iam-profile'):
             with self.subTest(kind=kind):
-                aws=AWS();c=aws.desktop('art');vm=aws.vms[c['instance']]
+                aws=AWS();c=aws.desktop('test-gpu-primary');vm=aws.vms[c['instance']]
                 if kind=='stack-id':next(t for t in vm['Tags'] if t['Key']=='aws:cloudformation:stack-id')['Value']='foreign'
                 if kind=='profile':next(t for t in aws.stacks[c['stack_id']]['Tags'] if t['Key']=='StudioProfile')['Value']='cpu'
                 if kind=='instance-type':vm['InstanceType']='unapproved'
                 if kind=='iam-profile':vm['IamInstanceProfile']['Arn']='foreign'
                 aws.calls=[]
-                with patch.object(cli,'aws',aws),self.assertRaises(SystemExit):self.invoke('stop','art')
+                with patch.object(cli,'aws',aws),self.assertRaises(SystemExit):self.invoke('stop','test-gpu-primary')
                 self.assertEqual(aws.writes,[])
 
     def test_publisher_cf_lifecycle_has_no_dcv_or_implicit_promotion(self):
-        p=self.create('publisher','publish')
+        p=self.create('publisher','test-publisher')
         self.assertIsNone(p['dcv_url'])
         self.assertEqual([r['ResourceType'] for r in p['resources']],['AWS::EC2::Instance'])
-        with self.assertRaises(SystemExit):self.invoke('connect','publish')
+        with self.assertRaises(SystemExit):self.invoke('connect','test-publisher')
         with patch('runtime.publisher.time.sleep'):
-            self.assertIn('Success',self.invoke('check-ready','publish'))
-            with self.assertRaises(SystemExit):self.invoke('run','publish','--operation','build')
-        self.invoke('stop','publish');self.invoke('start','publish')
+            self.assertIn('Success',self.invoke('check-ready','test-publisher'))
+            with self.assertRaises(SystemExit):self.invoke('run','test-publisher','--operation','build')
+        self.invoke('stop','test-publisher');self.invoke('start','test-publisher')
         self.assertEqual(self.aws.address.get('InstanceId'),None)
-        self.invoke('destroy','publish','--delete-stack')  # Legacy commands remain accepted.
+        self.invoke('destroy','test-publisher','--delete-stack')  # Legacy commands remain accepted.
         self.assertEqual(self.aws.volumes,{})
         self.assertIn('sg-0123456789abcdef0',self.aws.groups)
 
@@ -440,7 +444,7 @@ class StopWaiterRecoveryTests(CliFixture):
 
 class AutoStopLifecycleTests(CliFixture):
     def test_manual_stop_completes_when_background_release_wins_the_detach(self):
-        selected = self.create('gpu', 'art')
+        selected = self.create('gpu', 'test-gpu-primary')
         volumes = copy.deepcopy(self.aws.volumes)
         raced = []
         def release_first(service, action, args):
@@ -450,7 +454,7 @@ class AutoStopLifecycleTests(CliFixture):
                     release_stopped_hostname(self.aws)
                 raise missing('InvalidAssociationID.NotFound', action)
         self.aws.before = release_first; self.aws.calls.clear()
-        stopped = json.loads(self.invoke('stop', 'art'))
+        stopped = json.loads(self.invoke('stop', 'test-gpu-primary'))
         self.assertTrue(raced)
         self.assertEqual((stopped['instance'], stopped['state']), (selected['instance'], 'stopped'))
         self.assertEqual(self.aws.volumes, volumes)
@@ -463,19 +467,19 @@ class AutoStopLifecycleTests(CliFixture):
             for value, expected in (('1m', 1), ('59m', 59), ('480m', 480), ('8h', 480), ('2d', 2880), ('10000m', 10000)):
                 for command in ('create', 'start'):
                     with self.subTest(value=value, command=command):
-                        args = [command, '--name', 'art', '--expires-in', value]
+                        args = [command, '--name', 'test-gpu-primary', '--expires-in', value]
                         if command == 'create':
                             args += ['--profile', 'gpu']
                         self.invoke(*args)
                         self.assertEqual(dispatch.call_args.args[0].expires_in, expected)
-            self.invoke('extend-expiration', 'art', '--additional-minutes', '10000')
+            self.invoke('extend-expiration', 'test-gpu-primary', '--additional-minutes', '10000')
             self.assertEqual(dispatch.call_args.args[0].additional_minutes, 10000)
         self.assertFalse(self.aws.calls)
 
     def test_invalid_duration_syntax_never_reaches_aws(self):
         for value in ('0m', '-1m', '0h', '1.5h', 'foo', '1', '1w', '1h30m'):
             for command in ('create', 'start'):
-                args = [command, '--name', 'art', '--expires-in', value]
+                args = [command, '--name', 'test-gpu-primary', '--expires-in', value]
                 if command == 'create':
                     args += ['--profile', 'gpu']
                 with self.subTest(value=value, command=command), self.assertRaises(SystemExit):
@@ -483,10 +487,10 @@ class AutoStopLifecycleTests(CliFixture):
         self.assertFalse(self.aws.calls)
 
     def test_timeout_preserves_stack_disk_and_saved_data_then_start_rearms_before_compute(self):
-        created = json.loads(self.invoke('create', '--profile', 'gpu', '--name', 'art', '--expires-in', '8h'))
+        created = json.loads(self.invoke('create', '--profile', 'gpu', '--name', 'test-gpu-primary', '--expires-in', '8h'))
         self.assertEqual(created['dcv_url'], 'https://' + h.HOST + ':8443')
         self.assertEqual(created['expiration']['duration_minutes'], 480)
-        selected = inventory.context(self.aws, h.REGION, 'art')
+        selected = inventory.context(self.aws, h.REGION, 'test-gpu-primary')
         name = 'studio-stop-' + selected['token']
         owner = copy.deepcopy(self.aws.address)
         grants = eip.acm._grants(self.aws)
@@ -496,30 +500,30 @@ class AutoStopLifecycleTests(CliFixture):
         self.now = NOW + dt.timedelta(minutes=481)
         self.aws.fire_schedule(name)
         release_stopped_hostname(self.aws)
-        stopped = json.loads(self.invoke('status', 'art'))
+        stopped = json.loads(self.invoke('status', 'test-gpu-primary'))
         self.assertEqual(stopped['state'], 'stopped')
         self.assertEqual(stopped['expiration']['status'], 'expired')
         self.assertIsNone(self.aws.address.get('InstanceId'))
         self.assertIn({'Key': 'StudioDcvInstanceId', 'Value': selected['instance']}, self.aws.address['Tags'])
         self.assertEqual(eip.acm._grants(self.aws), grants)
         self.aws.calls.clear()
-        contender = json.loads(self.invoke('create', '--profile', 'cpu', '--name', 'edit'))
+        contender = json.loads(self.invoke('create', '--profile', 'cpu', '--name', 'test-cpu'))
         self.assertIn(h.HOST, contender['dcv_url'])
-        self.invoke('stop', 'edit')
-        restarted = json.loads(self.invoke('start', 'edit'))
+        self.invoke('stop', 'test-cpu')
+        restarted = json.loads(self.invoke('start', 'test-cpu'))
         self.assertIn(h.HOST, restarted['dcv_url'])
         self.assertEqual(self.aws.address['InstanceId'], contender['instance'])
         self.assertEqual(eip.acm._grants(self.aws)[0], {contender['instance']})
-        self.invoke('stop', 'edit')
+        self.invoke('stop', 'test-cpu')
         self.aws.calls.clear()
-        started = json.loads(self.invoke('start', 'art', '--expires-in', '12h'))
+        started = json.loads(self.invoke('start', 'test-gpu-primary', '--expires-in', '12h'))
         self.assertEqual(started['dcv_url'], created['dcv_url'])
         self.assertEqual(started['expiration']['duration_minutes'], 720)
-        self.assertIn(h.HOST, self.invoke('connect', 'art'))
+        self.assertIn(h.HOST, self.invoke('connect', 'test-gpu-primary'))
         self.assertEqual(self.aws.address, owner)
         self.assertTrue(any(c[1] == 'associate-address' for c in self.aws.calls))
         self.assertEqual(self.aws.volumes[volume_id], disk)
-        fresh = inventory.context(self.aws, h.REGION, 'art')
+        fresh = inventory.context(self.aws, h.REGION, 'test-gpu-primary')
         self.assertEqual((fresh['stack_id'], fresh['instance'], fresh['state']),
                          (selected['stack_id'], selected['instance'], 'running'))
         status = guard.status(self.aws, fresh)
@@ -531,15 +535,15 @@ class AutoStopLifecycleTests(CliFixture):
         self.assertLess(update, start)
         self.assertTrue(any(c[:2] == ('scheduler', 'get-schedule') for c in self.aws.calls[update + 1:start]))
         self.assertFalse(any(c[1] in ('delete-stack', 'terminate-instances', 'delete-volume') for c in self.aws.calls))
-        self.invoke('stop', 'art')
+        self.invoke('stop', 'test-gpu-primary')
         self.assertIsNone(self.aws.address.get('InstanceId'))
         self.now += dt.timedelta(days=1)
-        self.invoke('start', 'art')
+        self.invoke('start', 'test-gpu-primary')
         self.assertEqual(dt.datetime.fromisoformat(guard.status(self.aws, fresh)['stop_at']), self.now + dt.timedelta(minutes=60))
 
     def test_failed_timer_rearm_never_starts_compute_or_deletes_work(self):
-        selected = self.create('gpu', 'art')
-        self.invoke('stop', 'art')
+        selected = self.create('gpu', 'test-gpu-primary')
+        self.invoke('stop', 'test-gpu-primary')
         disk = copy.deepcopy(self.aws.volumes)
         updated = []
         def after(service, action, args, result):
@@ -551,7 +555,7 @@ class AutoStopLifecycleTests(CliFixture):
         self.aws.before, self.aws.after = before, after
         self.aws.calls.clear()
         with self.assertRaises(SystemExit):
-            self.invoke('start', 'art', '--expires-in', '8h')
+            self.invoke('start', 'test-gpu-primary', '--expires-in', '8h')
         self.assertEqual(self.aws.vms[selected['instance']]['State']['Name'], 'stopped')
         self.assertEqual(self.aws.volumes, disk)
         self.assertFalse(any(c[1] in ('start-instances', 'terminate-instances', 'delete-stack') for c in self.aws.calls))
@@ -574,11 +578,13 @@ class AutoStopLifecycleTests(CliFixture):
 
 class ProfileAutoStopTests(CliFixture):
     def test_every_profile_supports_four_hour_stop_extension_restart_and_destroy(self):
-        cases = [(profile, None) for profile in inventory.PROFILES] + [('gpu', 'g4dn.2xlarge')]
+        cases = [(profile, None) for profile in inventory.PROFILES] + [
+            ('gpu', instance_type) for instance_type in ('g4dn.2xlarge', 'g5.xlarge', 'g6.xlarge')]
         for profile, instance_type in cases:
             with self.subTest(profile=profile, instance_type=instance_type):
                 self.now = NOW
-                name = 'ayo' if profile == 'cpu' else profile + '-timer' + ('-2x' if instance_type else '')
+                name = 'test-' + profile + '-timer' + (
+                    '-' + instance_type.replace('.', '-') if instance_type else '')
                 self.aws.calls.clear()
                 options = ('--instance-type', instance_type) if instance_type else ()
                 selected = self.create(profile, name, '--expires-in', '4h', *options)
@@ -663,7 +669,7 @@ class ProfileAutoStopTests(CliFixture):
                     self.aws.schedules[timer], stack['Tags'] = spec, copy.deepcopy(original_tags)
 
     def test_default_cpu_arms_stop_and_rearms_after_expiry_without_flags(self):
-        created = json.loads(self.invoke('create', '--name', 'edit'))
+        created = json.loads(self.invoke('create', '--name', 'test-cpu'))
         self.assertEqual((created['profile'], created['expiration']['duration_minutes'],
                           created['expiration']['phase']), ('cpu', 150, 'setup'))
         (timer,) = self.aws.schedules
@@ -672,34 +678,34 @@ class ProfileAutoStopTests(CliFixture):
         disks = copy.deepcopy(self.aws.volumes)
         self.now += dt.timedelta(hours=1)
         self.aws.fire_schedule(timer)
-        self.assertEqual(json.loads(self.invoke('status', 'edit'))['state'], 'stopped')
+        self.assertEqual(json.loads(self.invoke('status', 'test-cpu'))['state'], 'stopped')
         self.aws.calls.clear()
-        restarted = json.loads(self.invoke('start', 'edit'))
+        restarted = json.loads(self.invoke('start', 'test-cpu'))
         self.assertEqual((restarted['instance'], restarted['expiration']['duration_minutes']), (created['instance'], 150))
         calls = [c[:2] for c in self.aws.calls]
         self.assertLess(calls.index(('scheduler', 'update-schedule')), calls.index(('ec2', 'start-instances')))
         self.assertEqual(self.aws.volumes, disks)
 
     def test_existing_untimed_cpu_requires_explicit_manual_start(self):
-        selected = self.aws.desktop('old-edit', 'cpu')
-        status = json.loads(self.invoke('status', 'old-edit'))
+        selected = self.aws.desktop('test-cpu-untimed', 'cpu')
+        status = json.loads(self.invoke('status', 'test-cpu-untimed'))
         self.assertEqual(status['expiration']['status'], 'unconfigured')
-        self.assertIn('workstation stop old-edit', status['expiration']['warning'])
-        self.invoke('stop', 'old-edit')
+        self.assertIn('workstation stop test-cpu-untimed', status['expiration']['warning'])
+        self.invoke('stop', 'test-cpu-untimed')
         self.aws.calls.clear()
         for options in ((), ('--expires-in', '4h'), ('--expires-in', '4h', '--allow-untimed')):
             with self.subTest(options=options), self.assertRaises(SystemExit):
-                self.invoke('start', 'old-edit', '--quiet', *options)
+                self.invoke('start', 'test-cpu-untimed', '--quiet', *options)
             self.assertIn('--allow-untimed', self.errors.getvalue())
         self.assertIsNone(eip._reachable(self.aws, selected, cli.verified_dcv_hostname, restart=True))
         self.assertFalse(self.aws.writes)
-        started = json.loads(self.invoke('start', 'old-edit', '--quiet', '--allow-untimed'))
+        started = json.loads(self.invoke('start', 'test-cpu-untimed', '--quiet', '--allow-untimed'))
         self.assertEqual((started['instance'], started['state']), (selected['instance'], 'running'))
-        self.assertIn('workstation stop old-edit', self.errors.getvalue())
+        self.assertIn('workstation stop test-cpu-untimed', self.errors.getvalue())
         self.assertFalse(self.aws.schedules)
 
     def test_untimed_publisher_preserves_existing_start_behavior(self):
-        selected = self.create('publisher', 'publish-untimed')
+        selected = self.create('publisher', 'test-publisher-untimed')
         self.assertNotIn('expiration', json.loads(self.invoke('status', selected['stack'])))
         self.invoke('stop', selected['stack'])
         self.aws.calls.clear()

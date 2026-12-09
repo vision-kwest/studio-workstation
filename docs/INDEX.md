@@ -18,7 +18,7 @@
 | [Application installation](installation/README.md) | Shared installation patterns and individual application guides |
 | [Shared application menus](shared-applications.md) | MenuLibre GUI workflow, shared launchers, migration and refresh |
 | [Shared EFS setup](efs-helper-install.md) | Writable `/studio`, EFS helper and dated CPU storage acceptance |
-| [GPU workstation profile](gpu-workstation-profile.md) | Tesla T4 / RES 2026.06 runtime, timer behavior and dated acceptance |
+| [GPU workstation profile](gpu-workstation-profile.md) | T4, A10G and L4 profiles, BF16, timers and acceptance evidence |
 | [GPU runtime provenance](../runtime/README.md) | Exact derived archive keys, versions, SHA-256 and acceptance evidence |
 | [Workstation lifecycle](workstation-lifecycle-visual.md) | Automatic stop, saved EBS files, fresh restart timer and explicit destruction |
 | [Architecture](visual-architecture.md) | Image creation versus running EC2 workstation |

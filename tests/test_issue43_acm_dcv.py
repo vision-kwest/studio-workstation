@@ -403,8 +403,15 @@ class DcvAcmTests(unittest.TestCase):
         self.assertEqual(statement["Action"], "acm:ExportCertificate")
         self.assertEqual(statement["Resource"], "arn:aws:acm:us-east-1:401233741942:certificate/b753beee-5659-4311-a52f-39326b7b3243")
         self.assertNotIn("route53:", json.dumps([p["AssumeExportRoleStatement"], p["ExportRolePolicy"]]))
-        self.assertEqual(p["CpuInstanceId"], "i-0bbfbdc878d3a2320")
-        self.assertEqual(p["AssumeExportRoleStatement"]["Condition"]["StringEquals"]["aws:userid"], "AROAV223FBB3JOQHYPKDX:i-0bbfbdc878d3a2320")
+        trust = p["ExportRoleTrustPolicy"]["Statement"][0]
+        role_id = trust["Condition"]["StringEquals"]["aws:userid"].split(":", 1)[0]
+        self.assertRegex(p["CpuInstanceId"], r"^i-[0-9a-f]{17}$")
+        self.assertRegex(role_id, r"^AROA[A-Z0-9]{17}$")
+        session = role_id + ":" + p["CpuInstanceId"]
+        self.assertEqual(p["AssumeExportRoleStatement"]["Condition"]["StringEquals"]["aws:userid"], session)
+        self.assertEqual(trust["Condition"]["StringEquals"]["aws:userid"], session)
+        self.assertEqual(trust["Principal"]["AWS"], p["BaseRoleArn"])
+        self.assertEqual(p["AssumeExportRoleStatement"]["Resource"], p["ExportRoleArn"])
 
 
 if __name__ == "__main__":

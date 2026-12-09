@@ -153,6 +153,8 @@ def main():
         if version:
             statement["Condition"] = {"StringEquals": {"s3:VersionId": version}}
         statements.append(statement)
+    statements.append({"Effect": "Allow", "Action": "s3:GetObject",
+                       "Resource": {"Fn::Sub": "arn:${AWS::Partition}:s3:::dcv-license.${AWS::Region}/*"}})
     if a.profile == "gpu":
         statements.extend(json.loads((ROOT.parent / "infra/res202606-nvidia-grid-read.policy.json").read_text())["Statement"])
     template["Resources"]["BootstrapReadPolicy"] = {
@@ -164,7 +166,7 @@ def main():
     template["Resources"]["Workstation"]["DependsOn"] = ["BootstrapReadPolicy"]
     template["Resources"]["Workstation"]["Properties"]["SecurityGroupIds"].append("sg-058f2babb18747976")
     if a.profile == "gpu":
-        template["Description"] = "GPU g4dn RES 2026.06 derived runtime; requires separately validated NVIDIA-capable AMI"
+        template["Description"] = "NVIDIA GPU workstation using the RES 2026.06 runtime installer"
         # Task 7 temporary GPU test only: no open-by-default DCV and no orphan EBS.
         template["Parameters"]["ClientCidr"]["Default"] = "127.0.0.1/32"
         instance = template["Resources"]["Workstation"]["Properties"]
@@ -176,7 +178,7 @@ def main():
         template["Resources"]["Workstation"]["Properties"]["Tags"][0]["Value"] = "studio-workstation-res-gpu"
         if a.lifecycle == "persistent":
             instance["InstanceInitiatedShutdownBehavior"] = "stop"
-            template["Parameters"]["InstanceType"]["AllowedValues"] = ["g4dn.xlarge", "g4dn.2xlarge"]
+            template["Parameters"]["InstanceType"]["AllowedValues"] = ["g4dn.xlarge", "g4dn.2xlarge", "g5.xlarge", "g6.xlarge"]
         else:
             instance["Tags"].extend([{"Key":"Task7","Value":"PR61"},{"Key":"Issue","Value":"60"}])
     elif a.lifecycle != "temporary":

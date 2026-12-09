@@ -9,7 +9,7 @@ from runtime import issue43_hostname_handoff as hostname
 PROFILES = {
     "cpu": {"instance_types": ["m7i.large", "m7i.xlarge"], "desktop": True,
             "instance_profile": "StudioWorkstationSSMRole", "expires_minutes": 150},
-    "gpu": {"instance_types": ["g4dn.xlarge", "g4dn.2xlarge"], "desktop": True,
+    "gpu": {"instance_types": ["g4dn.xlarge", "g4dn.2xlarge", "g5.xlarge", "g6.xlarge"], "desktop": True,
             "instance_profile": "StudioWorkstationSSMRole", "expires_minutes": 150},
     "publisher": {"instance_types": ["m7i.large"], "desktop": False,
                   "instance_profile": "StudioEfsCiPublisher", "expires_minutes": None},

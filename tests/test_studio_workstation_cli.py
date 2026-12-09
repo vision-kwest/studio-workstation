@@ -5,10 +5,10 @@ import unittest
 from unittest import mock
 from scripts import studio_workstation_cli as cli
 
-INSTANCE = "i-0bbfbdc878d3a2320"
-STACK = "studio-workstation-cpu-v013"
+INSTANCE = "i-0123456789abcdef0"
+STACK = "studio-cpu-test"
 STATE = {"stack": STACK, "instance": INSTANCE, "state": "running",
-         "public_ip": "44.202.195.142", "dcv_url": "https://44.202.195.142:8443"}
+         "public_ip": "203.0.113.12", "dcv_url": "https://203.0.113.12:8443"}
 
 class StudioCliTests(unittest.TestCase):
     def invoke(self, argv):
@@ -39,7 +39,7 @@ class StudioCliTests(unittest.TestCase):
              contextlib.redirect_stderr(io.StringIO()):
             with self.assertRaises(SystemExit):
                 cli.main(["connect", "--stack", STACK, "--ssm",
-                          "--hostname", "dcv.kwesidavis.com"])
+                          "--hostname", cli.TRUSTED_DCV_HOSTNAME])
         describe.assert_not_called()
         run.assert_not_called()
 
@@ -48,21 +48,21 @@ class StudioCliTests(unittest.TestCase):
         with mock.patch.object(cli.socket, "getaddrinfo", return_value=fake), \
              mock.patch.object(cli.socket, "create_connection") as conn:
             with self.assertRaisesRegex(ValueError, "DNS A record does not match"):
-                cli.verified_dcv_hostname("dcv.kwesidavis.com", "54.159.180.104")
+                cli.verified_dcv_hostname(cli.TRUSTED_DCV_HOSTNAME, "203.0.113.99")
         conn.assert_not_called()
 
     def test_trusted_connection_pins_verified_ip_and_preserves_hostname_sni(self):
-        fake = [(None, None, None, None, ("54.159.180.104", 8443))]
+        fake = [(None, None, None, None, ("203.0.113.99", 8443))]
         import ssl
         with mock.patch.object(cli.socket, "getaddrinfo", return_value=fake), \
              mock.patch.object(cli.socket, "create_connection") as conn, \
              mock.patch.object(cli.ssl, "create_default_context") as context:
             tlsctx = context.return_value
-            url = cli.verified_dcv_hostname("dcv.kwesidavis.com", "54.159.180.104")
-        self.assertEqual(url, "https://dcv.kwesidavis.com:8443")
-        conn.assert_called_once_with(("54.159.180.104", 8443), timeout=5)
+            url = cli.verified_dcv_hostname(cli.TRUSTED_DCV_HOSTNAME, "203.0.113.99")
+        self.assertEqual(url, "https://" + cli.TRUSTED_DCV_HOSTNAME + ":8443")
+        conn.assert_called_once_with(("203.0.113.99", 8443), timeout=5)
         tlsctx.wrap_socket.assert_called_once_with(conn.return_value.__enter__.return_value,
-                                                   server_hostname="dcv.kwesidavis.com")
+                                                   server_hostname=cli.TRUSTED_DCV_HOSTNAME)
 
     @mock.patch.object(cli, "run")
     def test_create_rejects_invalid_cidr_without_running(self, run):
@@ -221,9 +221,10 @@ class StudioCliTests(unittest.TestCase):
     @mock.patch("time.sleep")
     def test_readiness_failure_reports_last_native_check_and_ssm_identity(self, sleep, aws, iid):
         unsafe = ("inactive\nSECRET_STDOUT\nprefix Checking DCV console session\n"
-                  "Checking NVIDIA T4 SECRET_SUFFIX\n")
+                  "Checking NVIDIA GPU SECRET_SUFFIX\n")
         for markers, label in [
             ("Checking RES desktop readiness marker\nChecking GDM and DCV services\n", "GDM and DCV services"),
+            ("Checking NVIDIA GPU\n", "NVIDIA GPU"),
             ("", "not reported"),
         ]:
             with self.subTest(label=label), mock.patch.object(cli.progress, "checkpoint") as checkpoint:
@@ -231,7 +232,7 @@ class StudioCliTests(unittest.TestCase):
                 aws.side_effect = [
                     {"Command": {"CommandId": "readiness-command"}},
                     {"Status": "Failed", "StandardOutputContent": markers + unsafe,
-                     "StandardErrorContent": "Checking NVIDIA T4\nSECRET_STDERR"},
+                     "StandardErrorContent": "Checking NVIDIA GPU\nSECRET_STDERR"},
                 ]
                 with self.assertRaises(ValueError) as raised:
                     cli.gpu_ready(STACK, "us-east-1")

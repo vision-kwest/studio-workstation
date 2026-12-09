@@ -7,6 +7,8 @@ on:
       - 'scripts/check_workstation_guest.sh'
       - 'scripts/workstation_lifecycle.py'
       - 'tests/test_cpu_acceptance_contract.py'
+      - 'tests/test_cli.py'
+      - 'requirements.txt'
       - '.github/workflows/cpu-acceptance-contract.yml'
   workflow_dispatch:
 permissions:
@@ -16,6 +18,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - run: python3 -m pip install -r requirements.txt
+      - run: python3 -m unittest discover -s tests -p test_cli.py -v
       - run: python3 -m unittest discover -s tests -p test_cpu_acceptance_contract.py -v
       - run: python3 -m py_compile scripts/check_workstation_aws.py scripts/workstation_lifecycle.py
       - run: bash -n scripts/check_workstation_guest.sh

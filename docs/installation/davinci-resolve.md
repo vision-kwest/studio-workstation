@@ -3,10 +3,10 @@
 Use the GPU profile with the larger supported g4dn.2xlarge (8 vCPUs, 32 GiB RAM, T4 16 GiB). It is the selected acceptance size, not a claim that smaller instances cannot run Resolve.
 
 ```bash
-python3 studio workstation create --profile gpu --name resolve --instance-type g4dn.2xlarge --expires-in 8h
+python3 studio workstation create --profile gpu --instance-type g4dn.2xlarge --expires-in 8h
 ```
 
-Run this lifecycle command from the CLI checkout, then connect to DCV. Obtain the official Linux installer from Blackmagic Design. The existing shared installation uses the 21.2-free payload under /studio/apps/davinci-resolve and its current link; use the installation reference below for staging rather than running the native installer blindly over an existing shared payload.
+Run this command from the CLI checkout and use the generated workstation name when connecting to DCV. Obtain the official Linux installer from Blackmagic Design. The existing shared installation uses the 21.2-free payload under /studio/apps/davinci-resolve and its current link; use the installation reference below for staging rather than running the native installer blindly over an existing shared payload.
 
 ### DaVinci Resolve Free on GPU workstations
 

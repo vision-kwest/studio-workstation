@@ -13,7 +13,7 @@ from workstation_fake import AWS, NOW, h, ROOT
 class CreationTests(unittest.TestCase):
     def test_two_names_have_independent_native_timers_and_no_shared_role_edits(self):
         aws = AWS()
-        a, b = aws.desktop('art'), aws.desktop('ai')
+        a, b = aws.desktop('test-gpu-primary'), aws.desktop('test-gpu-secondary')
         self.assertNotEqual(a['token'], b['token'])
         self.assertNotEqual(a['safety_stack'], b['safety_stack'])
         for selected in (a, b):
@@ -131,7 +131,7 @@ class CreationTests(unittest.TestCase):
             path = Path(tmp) / 'invalid.json'
             path.write_text(json.dumps(body))
             with self.assertRaises(ValueError):
-                creator.create_guarded(aws, h.REGION, 'art', path, [], utc_now=lambda: NOW)
+                creator.create_guarded(aws, h.REGION, 'test-gpu-primary', path, [], utc_now=lambda: NOW)
         self.assertFalse(aws.calls)
 
     def test_short_user_timer_begins_after_slow_native_provisioning(self):

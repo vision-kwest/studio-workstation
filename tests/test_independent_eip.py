@@ -28,7 +28,7 @@ class HostnameReleasePolicyTests(unittest.TestCase):
 
 class HostnameTests(unittest.TestCase):
     def setUp(self):
-        self.aws=AWS();self.a=self.aws.desktop('art');self.b=self.aws.desktop('ai');self.cpu=self.aws.desktop('edit','cpu')
+        self.aws=AWS();self.a=self.aws.desktop('test-gpu-primary');self.b=self.aws.desktop('test-gpu-secondary');self.cpu=self.aws.desktop('test-cpu','cpu')
         self.tls=lambda host,ip:'https://'+host+':8443'
         self.patches=[]
         real_status,real_rearm=guard.status,guard.rearm
@@ -58,7 +58,7 @@ class HostnameTests(unittest.TestCase):
     def test_create_or_start_never_steals_an_existing_owner(self):
         self.assign(self.a['stack']);before=copy.deepcopy(self.aws.address)
         self.aws.calls=[]
-        self.assertIsNone(eip.assign(self.aws,'ai',self.tls,only_if_unassigned=True))
+        self.assertIsNone(eip.assign(self.aws,'test-gpu-secondary',self.tls,only_if_unassigned=True))
         self.assertEqual(self.aws.address,before)
         self.assertEqual(self.aws.writes,[])
 
@@ -68,7 +68,7 @@ class HostnameTests(unittest.TestCase):
                          {'NetworkInterfaceId':'eni-foreign'}):
             with self.subTest(identity=identity):
                 self.aws.address={**unassigned,**identity};self.aws.calls=[]
-                self.assertIsNone(eip.assign(self.aws,'ai',self.tls,only_if_unassigned=True))
+                self.assertIsNone(eip.assign(self.aws,'test-gpu-secondary',self.tls,only_if_unassigned=True))
                 self.assertEqual(self.aws.address,{**unassigned,**identity})
                 self.assertEqual(self.aws.writes,[])
 
@@ -85,13 +85,13 @@ class HostnameTests(unittest.TestCase):
                         raise missing('Resource.AlreadyAssociated',action)
                 self.aws.before=race
                 with patch.object(acm,'prepare_gpu') as prepare,self.assertRaises(RuntimeError):
-                    eip.assign(self.aws,'edit',self.tls,only_if_unassigned=True)
+                    eip.assign(self.aws,'test-cpu',self.tls,only_if_unassigned=True)
                 prepare.assert_not_called();self.aws.before=None
                 self.assertEqual(self.aws.address,{**unassigned,**winner})
                 self.assertFalse(any(c[1]=='disassociate-address' or c[0] in ('iam','ssm') for c in self.aws.calls))
 
     def test_automatic_claim_rechecks_owner_after_stale_metadata_cleanup(self):
-        self.assign('art');self.aws.detach()
+        self.assign('test-gpu-primary');self.aws.detach()
         real_move=eip._move
         winner={'InstanceId':'i-0ffffffffffffffff','AssociationId':'foreign','NetworkInterfaceId':'eni-foreign'}
         def race(aws,before,destination):
@@ -99,7 +99,7 @@ class HostnameTests(unittest.TestCase):
             if destination is None:aws.address.update(winner)
             return result
         with patch.object(eip,'_move',side_effect=race),patch.object(acm,'prepare_gpu') as prepare:
-            self.assertIsNone(eip.assign(self.aws,'ai',self.tls,only_if_unassigned=True))
+            self.assertIsNone(eip.assign(self.aws,'test-gpu-secondary',self.tls,only_if_unassigned=True))
         prepare.assert_not_called()
         self.assertEqual({k:self.aws.address[k] for k in winner},winner)
 
@@ -117,10 +117,10 @@ class HostnameTests(unittest.TestCase):
                     if failure=='tls':raise ValueError('Trusted DCV TLS failure')
                     return self.tls(host,ip)
                 with patch.object(acm,'prepare_gpu',side_effect=prepare),self.assertRaises(RuntimeError):
-                    eip.assign(self.aws,'ai',tls,only_if_unassigned=True)
+                    eip.assign(self.aws,'test-gpu-secondary',tls,only_if_unassigned=True)
                 self.assertIsNone(self.aws.address.get('InstanceId'))
                 self.assertEqual(acm._grants(self.aws)[0],set())
-                result=eip.resolve(inventory.context(self.aws,h.REGION,'ai'),h.REGION,self.aws,self.tls)
+                result=eip.resolve(inventory.context(self.aws,h.REGION,'test-gpu-secondary'),h.REGION,self.aws,self.tls)
                 self.assertTrue(result['reachable']);self.assertFalse(result['trusted'])
 
     def test_automatic_claim_lost_during_certificate_preparation_preserves_winner(self):
@@ -133,20 +133,20 @@ class HostnameTests(unittest.TestCase):
             next(t for t in aws.address['Tags'] if t['Key']=='StudioDcvInstanceId')['Value']=self.b['instance']
             raise RuntimeError('owner changed during certificate preparation')
         with patch.object(acm,'prepare_gpu',side_effect=prepare),self.assertRaisesRegex(RuntimeError,'foreign owner'):
-            eip.assign(self.aws,'edit',self.tls,only_if_unassigned=True)
+            eip.assign(self.aws,'test-cpu',self.tls,only_if_unassigned=True)
         self.assertEqual(self.aws.address['InstanceId'],self.b['instance'])
         self.assertFalse(any(c[1]=='disassociate-address' for c in self.aws.writes))
         self.assertEqual(acm._grants(self.aws)[0],{self.b['instance']})
 
     def test_release_preserves_allocation_and_native_public_access(self):
-        self.assign('art');result=eip.release(self.aws,self.tls)
+        self.assign('test-gpu-primary');result=eip.release(self.aws,self.tls)
         self.assertIsNone(result['owner']);self.assertTrue(result['previous_endpoint']['reachable'])
         self.assertEqual(self.aws.address['AllocationId'],h.EIP_ID)
         self.assertEqual(acm._grants(self.aws)[0],set())
 
     def test_stop_start_fallback_only_for_previous_owner(self):
-        self.assign('art');self.aws.restore_public_ip=False;self.aws.calls=[]
-        result=self.assign('ai')
+        self.assign('test-gpu-primary');self.aws.restore_public_ip=False;self.aws.calls=[]
+        result=self.assign('test-gpu-secondary')
         self.assertTrue(result['previous_endpoint']['reachable'])
         writes=[c for c in self.aws.calls if c[1] in ('stop-instances','start-instances')]
         self.assertEqual([c[1] for c in writes],['stop-instances','start-instances'])
@@ -154,18 +154,18 @@ class HostnameTests(unittest.TestCase):
         self.assertFalse(any(c[1]=='allocate-address' for c in self.aws.calls))
 
     def test_timer_verification_failure_blocks_hostname_recovery_restart(self):
-        self.assign('art')
+        self.assign('test-gpu-primary')
         self.aws.restore_public_ip = False
         guard.rearm.side_effect = ValueError('cannot verify stop timer')
         self.aws.calls.clear()
         with self.assertRaises((ValueError, RuntimeError)):
-            self.assign('ai')
+            self.assign('test-gpu-secondary')
         self.assertFalse(any(c[1] == 'start-instances' and c[-1] == self.a['instance'] for c in self.aws.calls))
         self.assertTrue(self.aws.volumes)
         self.assertFalse(any(c[1] in ('terminate-instances', 'delete-stack') for c in self.aws.calls))
 
     def test_failure_before_or_after_eip_mutation_restores_original_owner(self):
-        self.assign('art')
+        self.assign('test-gpu-primary')
         for action in ('disassociate-address','associate-address','create-tags'):
             for after in (False,True):
                 fired=[]
@@ -173,28 +173,28 @@ class HostnameTests(unittest.TestCase):
                     if service=='ec2' and op==action and not fired:fired.append(1);raise RuntimeError('injected transport failure')
                 if after:self.aws.after=fail
                 else:self.aws.before=fail
-                with self.subTest(action=action,after=after),self.assertRaises(RuntimeError):self.assign('ai')
+                with self.subTest(action=action,after=after),self.assertRaises(RuntimeError):self.assign('test-gpu-secondary')
                 self.aws.before=self.aws.after=None
                 self.assertEqual(self.aws.address.get('InstanceId'),self.a['instance'])
                 self.assertEqual(acm._grants(self.aws)[0],{self.a['instance']})
 
     def test_failed_public_tls_rolls_back_and_checks_both_endpoints(self):
-        self.assign('art')
+        self.assign('test-gpu-primary')
         def bad_tls(host,ip):
             if self.aws.address.get('InstanceId')==self.b['instance']:raise ValueError('Trusted DCV TLS failure')
             return self.tls(host,ip)
-        with self.assertRaisesRegex(RuntimeError,'original association restored'):eip.assign(self.aws,'ai',bad_tls)
+        with self.assertRaisesRegex(RuntimeError,'original association restored'):eip.assign(self.aws,'test-gpu-secondary',bad_tls)
         self.assertEqual(self.aws.address['InstanceId'],self.a['instance'])
         self.assertTrue(self.aws.vms[self.b['instance']].get('PublicIpAddress'))
 
     def test_foreign_owner_on_failure_is_never_seized_by_rollback(self):
-        self.assign('art');fired=[]
+        self.assign('test-gpu-primary');fired=[]
         def conflict(service,action,args,*rest):
             if action=='disassociate-address' and not fired:
                 fired.append(1);self.aws.address.update(InstanceId='i-0ffffffffffffffff',AssociationId='foreign',NetworkInterfaceId='foreign')
                 raise RuntimeError('concurrent owner')
         self.aws.after=conflict
-        with self.assertRaisesRegex(RuntimeError,'foreign owner'):self.assign('ai')
+        with self.assertRaisesRegex(RuntimeError,'foreign owner'):self.assign('test-gpu-secondary')
         self.assertEqual(self.aws.address['InstanceId'],'i-0ffffffffffffffff')
 
     def test_foreign_tags_and_unsupported_networking_fail_before_eip_writes(self):
@@ -210,31 +210,31 @@ class HostnameTests(unittest.TestCase):
             self.assertFalse(any(c[1] in ('associate-address','disassociate-address') for c in aws.calls))
 
     def test_stale_detached_owner_recovers_before_assignment(self):
-        self.assign('art');self.aws.detach();self.aws.vms[self.a['instance']].pop('PublicIpAddress',None)
-        self.assign('ai')
+        self.assign('test-gpu-primary');self.aws.detach();self.aws.vms[self.a['instance']].pop('PublicIpAddress',None)
+        self.assign('test-gpu-secondary')
         self.assertTrue(self.aws.vms[self.a['instance']].get('PublicIpAddress'))
         self.assertEqual(self.aws.address['InstanceId'],self.b['instance'])
 
     def test_stopped_nonowner_does_not_change_the_selected_hostname(self):
-        self.assign('ai');before=copy.deepcopy(self.aws.address)
+        self.assign('test-gpu-secondary');before=copy.deepcopy(self.aws.address)
         self.aws.vms[self.a['instance']]['State']['Name']='stopped'
         eip.release_if_owned(self.aws,self.a,self.tls)
         self.assertEqual(self.aws.address,before)
 
     def test_owner_stopping_during_assignment_is_not_reported_success(self):
-        self.assign('art')
+        self.assign('test-gpu-primary')
         def stopped(service,action,args,result):
             if action=='create-tags':self.aws.vms[self.b['instance']]['State']['Name']='stopped'
         self.aws.after=stopped
-        with self.assertRaises(RuntimeError):self.assign('ai')
+        with self.assertRaises(RuntimeError):self.assign('test-gpu-secondary')
         self.assertEqual(self.aws.address['InstanceId'],self.a['instance'])
 
     def test_failed_guest_certificate_prevents_any_eip_change(self):
-        self.assign('art');before=copy.deepcopy(self.aws.address)
+        self.assign('test-gpu-primary');before=copy.deepcopy(self.aws.address)
         for state in ('running', 'stopped'):
             self.aws.vms[self.a['instance']]['State']['Name'] = state
             with self.subTest(state=state), patch.object(acm,'prepare_gpu',side_effect=RuntimeError('guest failed')):
-                with self.assertRaises(RuntimeError):self.assign('ai')
+                with self.assertRaises(RuntimeError):self.assign('test-gpu-secondary')
             self.assertEqual(self.aws.address,before)
 
     def test_unassociated_release_is_idempotent(self):
@@ -242,7 +242,7 @@ class HostnameTests(unittest.TestCase):
         self.assertIsNone(eip.release(self.aws,self.tls)['owner'])
 
     def test_explicit_transfer_retries_when_stopped_owner_is_released_during_certificate_setup(self):
-        self.assign('art'); self.aws.vms[self.a['instance']]['State']['Name'] = 'stopped'
+        self.assign('test-gpu-primary'); self.aws.vms[self.a['instance']]['State']['Name'] = 'stopped'
         baseline, prepare = copy.deepcopy(self.aws), acm.prepare_gpu
         for phase in ('during-prepare', 'after-prepare'):
             with self.subTest(phase=phase):
@@ -259,9 +259,9 @@ class HostnameTests(unittest.TestCase):
                     return result
                 self.aws.calls.clear()
                 with patch.object(h, 'check_gpu_tls', side_effect=check), patch.object(acm, 'prepare_gpu', side_effect=enroll):
-                    result = self.assign('ai')
+                    result = self.assign('test-gpu-secondary')
                 self.assertTrue(fired)
-                self.assertEqual(result['owner'], 'ai')
+                self.assertEqual(result['owner'], 'test-gpu-secondary')
                 self.assertEqual(self.aws.address['InstanceId'], self.b['instance'])
                 self.assertEqual(acm._grants(self.aws)[0], {self.b['instance']})
                 self.assertEqual(self.aws.vms[self.a['instance']]['State']['Name'], 'stopped')
@@ -270,7 +270,7 @@ class HostnameTests(unittest.TestCase):
                 self.assertFalse(any(c[1] in ('start-instances', 'stop-instances', 'terminate-instances') for c in self.aws.writes))
 
     def test_background_release_checks_current_owner_and_survives_delayed_events(self):
-        self.assign('art')
+        self.assign('test-gpu-primary')
         baseline = copy.deepcopy(self.aws)
         for case in ('running', 'unassigned', 'nonowner-stopped', 'restarted', 'replaced', 'owner-tag', 'eni', 'foreign-stack'):
             with self.subTest(case=case):
@@ -301,7 +301,7 @@ class HostnameTests(unittest.TestCase):
 
     def test_background_release_is_idempotent_and_cannot_detach_a_new_association(self):
         from botocore.exceptions import ClientError
-        self.assign('art'); baseline = copy.deepcopy(self.aws)
+        self.assign('test-gpu-primary'); baseline = copy.deepcopy(self.aws)
         for race in ('none', 'before-readback', 'before-detach', 'denied'):
             with self.subTest(race=race):
                 self.aws = copy.deepcopy(baseline)
