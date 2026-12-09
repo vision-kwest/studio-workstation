@@ -10,7 +10,7 @@ import subprocess
 import sys
 import threading
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -372,3 +372,132 @@ def test_publisher_build_remains_submission_without_waiting(capsys):
     assert result["status"] == "submitted"
     assert calls == [("ec2", "describe-instances"), ("ssm", "send-command")]
     assert "build completed" not in capsys.readouterr().err.lower()
+
+
+def _creation_process(monkeypatch, steps, returncode=0):
+    child = MagicMock(returncode=returncode)
+    child.__enter__.return_value = child
+    child.communicate.side_effect = steps
+    popen = MagicMock(return_value=child)
+    monkeypatch.setattr(cli.subprocess, "Popen", popen)
+    return child, popen
+
+
+def _creation_event(stack, state, logical=None, **extra):
+    return {"StackId": stack, "StackName": stack.split("/")[1],
+            "LogicalResourceId": logical or stack.split("/")[1],
+            "ResourceType": "AWS::EC2::Instance" if logical == "Workstation" else "AWS::CloudFormation::Stack",
+            "ResourceStatus": state, **extra}
+
+
+@pytest.mark.parametrize("use_arn", [False, True])
+def test_creation_wait_distinguishes_stacks_and_observes_ec2_allocation(monkeypatch, capsys, use_arn):
+    name = "test-gpu-progress"
+    stack = f"arn:aws:cloudformation:{h.REGION}:{h.ACCOUNT}:stack/{name}/" + "0" * 36
+    safety = "studio-expiry-" + "a" * 20
+    child, popen = _creation_process(monkeypatch, [subprocess.TimeoutExpired(["aws"], 10), ("{}", "")])
+    responses = [{"Stacks": [{"StackName": safety, "StackStatus": "CREATE_COMPLETE"}]}]
+    for state in ("CREATE_IN_PROGRESS", "CREATE_COMPLETE"):
+        responses.append({"StackEvents": [_creation_event(stack, state, "Workstation",
+            PhysicalResourceId="i-" + "a" * 17, ResourceProperties="SECRET_PROPERTIES"),
+            _creation_event(stack, "CREATE_IN_PROGRESS")]})
+    with patch.object(cli.subprocess, "check_output", side_effect=[json.dumps(r) for r in responses]) as read:
+        with progress.operation("create", name):
+            cli.aws(h.REGION, "cloudformation", "describe-stacks", "--stack-name", safety)
+            result = cli.aws(h.REGION, "cloudformation", "wait", "stack-create-complete",
+                             "--stack-name", stack if use_arn else name)
+            print(json.dumps(result))
+    output = capsys.readouterr()
+    assert json.loads(output.out) == {} and "SECRET_PROPERTIES" not in output.err
+    assert "cloudformation[safeguards stack " + safety + "]:CREATE_COMPLETE" in output.err
+    waiting = next(line for line in output.err.splitlines() if "Waiting for cloudformation" in line)
+    assert "workstation stack " + name in waiting and "last=not observed last_age=unknown" in waiting
+    pending = next(line for line in output.err.splitlines() if "Workstation=CREATE_IN_PROGRESS" in line)
+    assert "EC2 allocation unconfirmed" in pending and "EC2 instance created" not in pending
+    assert "Workstation=CREATE_COMPLETE; EC2 instance created; desktop readiness unverified" in output.err
+    assert "arn:aws:" not in output.err and "AWS waiter confirmed" in output.err
+    assert popen.call_args.args[0][:4] == ["aws", "cloudformation", "wait", "stack-create-complete"]
+    assert "--no-cli-pager" in popen.call_args.args[0]
+    child.kill.assert_not_called()
+    for call in read.call_args_list[1:]:
+        assert call.args[0][1:3] == ["cloudformation", "describe-stack-events"]
+        assert call.args[0][call.args[0].index("--stack-name") + 1] == (stack if use_arn else name)
+        assert "--no-paginate" in call.args[0] and call.kwargs["timeout"] == 10
+        assert call.kwargs["env"]["AWS_MAX_ATTEMPTS"] == "1"
+
+
+@pytest.mark.parametrize("resource_state", ["CREATE_FAILED", "DELETE_IN_PROGRESS", "DELETE_COMPLETE"])
+def test_creation_events_use_latest_matching_resources_and_safe_reason(monkeypatch, capsys, resource_state):
+    name = "test-gpu-failure"
+    stack = f"arn:aws:cloudformation:{h.REGION}:{h.ACCOUNT}:stack/{name}/" + "0" * 36
+    reason = "InsufficientInstanceCapacity\n\x1b[31m " + "x" * 500
+    events = [_creation_event(stack + "foreign", "CREATE_FAILED", "Workstation", ResourceStatusReason="SECRET_FOREIGN"),
+              _creation_event(stack, "CREATE_FAILED", "NestedStack", ResourceStatusReason="SECRET_NESTED"),
+              _creation_event(stack, resource_state, "Workstation", ResourceStatusReason=reason, Tags="SECRET_TAGS"),
+              _creation_event(stack, "ROLLBACK_IN_PROGRESS"),
+              _creation_event(stack, "CREATE_COMPLETE", "Workstation")]
+    child, _ = _creation_process(monkeypatch, [("native partial output", "native failure")], returncode=255)
+    with patch.object(cli.subprocess, "check_output", return_value=json.dumps({"StackEvents": events})):
+        with progress.operation("create", name), pytest.raises(subprocess.CalledProcessError) as failure:
+            cli.aws(h.REGION, "cloudformation", "wait", "stack-create-complete", "--stack-name", stack)
+    output = capsys.readouterr()
+    assert failure.value.returncode == 255 and failure.value.stderr == "native failure"
+    assert failure.value.output == "native partial output" and output.out == ""
+    observed = next(line for line in output.err.splitlines() if line.endswith("| observed"))
+    assert "stack=ROLLBACK_IN_PROGRESS; Workstation=" + resource_state in observed
+    assert ("InsufficientInstanceCapacity" in observed) == (resource_state == "CREATE_FAILED")
+    assert "x" * 400 not in observed
+    assert "SECRET" not in output.err and "\x1b" not in output.err
+    assert "EC2 instance created" not in output.err and "AWS waiter confirmed" not in output.err
+    child.kill.assert_not_called()
+
+
+@pytest.mark.parametrize("diagnostic", [
+    subprocess.CalledProcessError(254, ["aws"], stderr="SECRET_AccessDenied"),
+    subprocess.TimeoutExpired(["aws"], 10), "invalid JSON", "[]", '{"StackEvents": {}}',
+    '{"StackEvents": [{"StackName": "test-observation", "ResourceType": "AWS::EC2::Instance", '
+    '"LogicalResourceId": "Workstation", "ResourceStatus": []}]}',
+])
+@pytest.mark.parametrize("returncode", [0, 255])
+def test_creation_diagnostics_never_replace_waiter_result(monkeypatch, capsys, diagnostic, returncode):
+    child, _ = _creation_process(monkeypatch, [subprocess.TimeoutExpired(["aws"], 10), ("{}", "native waiter stderr")], returncode)
+    kwargs = {"side_effect": diagnostic} if isinstance(diagnostic, Exception) else {"return_value": diagnostic}
+    with patch.object(cli.subprocess, "check_output", **kwargs) as read:
+        with progress.operation("create", "test-observation"):
+            if returncode:
+                with pytest.raises(subprocess.CalledProcessError) as failure:
+                    cli.aws(h.REGION, "cloudformation", "wait", "stack-create-complete", "--stack-name", "test-observation")
+                assert failure.value.returncode == returncode and failure.value.stderr == "native waiter stderr"
+            else:
+                assert cli.aws(h.REGION, "cloudformation", "wait", "stack-create-complete", "--stack-name", "test-observation") == {}
+    output = capsys.readouterr()
+    assert "observation unavailable; native waiter continues" in output.err
+    assert "SECRET" not in output.err and output.out == "" and read.call_count == 2
+    child.kill.assert_not_called()
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_creation_progress_supports_default_region_and_quiet_mode(monkeypatch, capsys, enabled):
+    child, popen = _creation_process(monkeypatch, [("{}", "")])
+    response = '{"StackEvents": []}' if enabled else '{}'
+    with patch.object(cli.subprocess, "check_output", return_value=response) as read:
+        with progress.operation("create", "test-default-region", enabled=enabled):
+            assert cli.run(["aws", "cloudformation", "wait", "stack-create-complete", "--stack-name", "test-default-region"]) == '{}'
+    command = read.call_args.args[0]
+    assert "--region" not in command
+    assert command[2] == ("describe-stack-events" if enabled else "wait")
+    assert popen.call_count == int(enabled) and bool(capsys.readouterr().err) == enabled
+
+
+@pytest.mark.parametrize("during_probe", [False, True])
+def test_creation_wait_interrupt_reaps_local_child(monkeypatch, capsys, during_probe):
+    first = subprocess.TimeoutExpired(["aws"], 10) if during_probe else KeyboardInterrupt()
+    child, _ = _creation_process(monkeypatch, [first, ("", "")])
+    with patch.object(cli.subprocess, "check_output", side_effect=KeyboardInterrupt()) as read:
+        with pytest.raises(KeyboardInterrupt):
+            with progress.operation("create", "test-interrupted"):
+                cli.aws(h.REGION, "cloudformation", "wait", "stack-create-complete", "--stack-name", "test-interrupted")
+    child.kill.assert_called_once_with()
+    assert child.communicate.call_args_list[-1].kwargs == {} and read.call_count == int(during_probe)
+    assert "interrupted" in capsys.readouterr().err
+    assert not any(t.name == "studio-progress" for t in threading.enumerate())

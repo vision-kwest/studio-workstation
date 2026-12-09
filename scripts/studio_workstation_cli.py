@@ -8,6 +8,7 @@ import argparse
 import datetime as dt
 import ipaddress
 import json
+import os
 import re
 import socket
 import ssl
@@ -73,21 +74,60 @@ def expiration_options(args):
     return minutes
 
 
+def wait_with_progress(args, stack):
+    """Observe creation without replacing the native waiter's decision or retries."""
+    probe = ["aws", "cloudformation", "describe-stack-events", "--stack-name", stack,
+             "--output", "json", "--no-cli-pager", "--no-paginate",
+             "--cli-connect-timeout", "3", "--cli-read-timeout", "5"]
+    if "--region" in args:
+        probe += ["--region", args[args.index("--region") + 1]]
+    with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as child:
+        try:
+            while True:
+                finished = False
+                try:
+                    output, error = child.communicate(timeout=10)
+                    finished = True
+                except subprocess.TimeoutExpired:
+                    pass
+                try:
+                    response = subprocess.check_output(probe, text=True, stderr=subprocess.PIPE,
+                                                       timeout=10, env={**os.environ, "AWS_MAX_ATTEMPTS": "1"})
+                    progress.stack_events(stack, json.loads(response))
+                except (subprocess.SubprocessError, OSError, ValueError, TypeError, KeyError):
+                    progress.stack_events(stack, None)
+                if finished:
+                    break
+        except BaseException:
+            child.kill()
+            child.communicate()
+            raise
+        if child.returncode:
+            raise subprocess.CalledProcessError(child.returncode, args, output=output, stderr=error)
+        return output
+
+
 def run(args, *, capture=True):
     # AWS CLI v2 may open a full-screen pager in CloudShell. Never block
     # a guarded deployment while rendering read-only JSON output.
     waiter = len(args) > 3 and args[0] == "aws" and args[2] == "wait"
+    stack = args[args.index("--stack-name") + 1] if waiter and args[1] == "cloudformation" and "--stack-name" in args else None
+    label = f"{args[1]} {args[3]}" if waiter else ""
+    if stack:
+        label += " (" + progress.stack_label(stack) + ")"
     if waiter:
-        progress.stage(f"Waiting for {args[1]} {args[3]}")
+        progress.stage("Waiting for " + label, reset=bool(stack))
     if args and args[0] == "aws":
         args = [*args, "--no-cli-pager"]
-    if capture:
+    if capture and stack and args[3] == "stack-create-complete" and progress.enabled():
+        output = wait_with_progress(args, stack)
+    elif capture:
         output = subprocess.check_output(args, text=True, stderr=subprocess.PIPE)
     else:
         subprocess.check_call(args)
         output = ""
     if waiter:
-        progress.stage(f"AWS waiter confirmed: {args[1]} {args[3]}")
+        progress.stage("AWS waiter confirmed: " + label)
     return output
 
 def aws(region, *args):

@@ -287,8 +287,18 @@ AWS waiters, bootstrap/reboot retries and publisher SSM checks. EFS helper setup
 continues through the stack's readiness Automation after the CLI exits; its
 60-second retry starts installation promptly after RES readiness, with the
 existing State Manager association as a fallback.
-State observations reuse existing responses; reporting makes no extra AWS calls.
-Progress reporting does not alter AWS operations or their retry limits.
+Creation waits identify the safeguards stack and workstation stack separately,
+and clear the preceding stack's observation. While a native CloudFormation create
+waiter is blocked, visible progress samples that stack's latest events about every
+10 seconds, using one bounded read-only request with no retries. These diagnostics
+cannot change the native waiter's result or retry limits. Other observations reuse
+existing responses; `--quiet` and `--no-progress` omit the extra event requests.
+
+`Workstation=CREATE_IN_PROGRESS` means EC2 allocation remains unconfirmed, even if
+AWS has assigned an instance ID. `Workstation=CREATE_COMPLETE` confirms EC2 creation;
+the log explicitly distinguishes that from desktop readiness. A failed resource
+includes its bounded AWS reason, such as insufficient capacity. If observation is
+unavailable, the native waiter continues and the prior observation's age increases.
 
 During CPU/GPU creation, wait for this explicit
 progress message before disconnecting or closing your laptop:
@@ -316,8 +326,9 @@ For example, a stop can show the following (illustrative elapsed times):
 ```
 
 The command then reports EIP/certificate cleanup and finishes with total elapsed
-time. `last` is an observation, not a predicted current state: native waiters do
-not expose their intermediate responses. A confirmed waiter is one completed
+time. `last` is an observation, not a predicted current state. Creation event samples
+supplement the native waiter; other waiters do not expose their intermediate
+responses. A confirmed waiter is one completed
 stage; the command can still fail later. `last_age` shows time since that AWS state
 was observed, including repeated observations of the same state. Heartbeats alone
 do not refresh it. A heartbeat proves the CLI is alive, not that AWS is advancing.
