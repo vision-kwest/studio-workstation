@@ -305,15 +305,19 @@ progress message before disconnecting or closing your laptop:
 
 ```text
 AWS accepted workstation creation. SAFE TO DISCONNECT OR CLOSE LAPTOP.
-Provisioning continues in AWS; creation can still fail. Continuing to monitor progress.
+Provisioning, shared /studio setup and automatic stop continue in AWS; creation can still fail.
+Shared hostname assignment requires this CLI to stay connected. If you disconnect, run after setup: python3 studio workstation hostname assign <workstation-name>
 ```
 
 It appears only after AWS accepts the workstation stack and its returned identity
 is verified. The earlier `Creating expiration safeguards` and `Creating workstation
 and automatic-stop timer` stages do not confirm that handoff. Acceptance does not
 mean the desktop is ready; AWS can still fail creation and roll it back. Optional
-shared-hostname assignment requires the CLI to remain connected. The notice is
-suppressed by `--quiet`/`--no-progress`. Publisher creation omits this desktop readiness notice. Monitoring continues normally if you leave the command running.
+shared-hostname assignment runs in the CLI after desktop and shared-storage readiness.
+If you disconnect earlier, use the printed assignment command once setup is complete;
+the CLI includes your selected workstation name. The notice is suppressed by
+`--quiet`/`--no-progress`. Publisher creation omits this desktop readiness notice.
+Monitoring continues normally if you leave the command running.
 
 For example, a stop can show the following (illustrative elapsed times):
 

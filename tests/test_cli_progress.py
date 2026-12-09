@@ -330,6 +330,12 @@ class TestCreateProgress(CliFixture):
                         if target == name and failure == "rejected":
                             raise RuntimeError("Workstation submission rejected")
                     elif name in target.split("/"):
+                        for message in (
+                            "Provisioning, shared /studio setup and automatic stop continue in AWS; creation can still fail.",
+                            "Shared hostname assignment requires this CLI to stay connected.",
+                            f"If you disconnect, run after setup: python3 studio workstation hostname assign {name}",
+                        ):
+                            self.assertEqual(message in stderr.getvalue(), profile != "publisher")
                         waits.append(notice in stderr.getvalue())
                 def after(service, action, args, result):
                     if (service, action) == ("cloudformation", "create-stack") and args[args.index("--stack-name") + 1] == name:
