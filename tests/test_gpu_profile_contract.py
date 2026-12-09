@@ -72,7 +72,8 @@ class GpuProfileContracts(unittest.TestCase):
             self.assertEqual(p["InstanceInitiatedShutdownBehavior"], "stop")
             self.assertTrue(p["BlockDeviceMappings"][0]["Ebs"]["DeleteOnTermination"])
             self.assertTrue(p["BlockDeviceMappings"][0]["Ebs"]["Encrypted"])
-            self.assertEqual(t["Parameters"]["InstanceType"]["AllowedValues"], ["g4dn.xlarge", "g4dn.2xlarge"])
+            self.assertEqual(t["Parameters"]["InstanceType"]["AllowedValues"],
+                             ["g4dn.xlarge", "g4dn.2xlarge", "g5.xlarge", "g6.xlarge"])
             self.assertEqual(t["Parameters"]["InstanceType"]["Default"], "g4dn.xlarge")
             self.assertNotIn("Task7", {tag["Key"] for tag in p["Tags"]})
             self.assertIn("-g NVIDIA", p["UserData"]["Fn::Base64"]["Fn::Sub"])

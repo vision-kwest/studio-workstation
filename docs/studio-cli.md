@@ -24,16 +24,19 @@ python3 studio workstation profiles
 python3 studio workstation profile gpu
 ```
 
-`cpu` supports `m7i.large`/`m7i.xlarge`; `gpu` supports `g4dn.xlarge`/`g4dn.2xlarge` with pinned
+`cpu` supports `m7i.large`/`m7i.xlarge`; `gpu` supports `g4dn.xlarge`, `g4dn.2xlarge`,
+`g5.xlarge` and `g6.xlarge` with pinned
 Ubuntu 24.04/RES 2026.06 releases. `publisher` uses `m7i.large`, its dedicated
 `StudioEfsCiPublisher` instance profile, existing EFS client group and SSM; it has
 no desktop or trusted-hostname claim. Discovery does not start resources or fetch
 live prices. The supported region, subnet and IAM profiles remain validated inputs.
 
-GPU defaults to `g4dn.xlarge`. Select `--instance-type g4dn.2xlarge` during creation
-for the larger size within the same profile. Existing workstations are not resized.
-Use the updated CLI for all lifecycle operations on the larger size; `start`,
-`stop`, `status` and expiration commands discover its size from AWS.
+GPU defaults to `g4dn.xlarge`. Select `--instance-type` during creation to choose
+`g4dn.2xlarge` for 32 GiB host RAM, or `g5.xlarge`/`g6.xlarge` for native BF16
+and 24 GB advertised GPU memory. The latter two have 16 GiB host RAM.
+Use the updated CLI for lifecycle operations on these types. `start`, `stop`,
+`status` and expiration commands discover the deployed type from AWS.
+See [GPU types and BF16](gpu-workstation-profile.md#gpu-types-and-bf16).
 
 ## Studio environment on the desktop
 
@@ -53,6 +56,8 @@ exit
 python3 studio workstation create --profile gpu --name art --dry-run
 python3 studio workstation create --profile gpu --name art --expires-in 8h
 python3 studio workstation create --profile gpu --name resolve --instance-type g4dn.2xlarge --expires-in 8h
+python3 studio workstation create --profile gpu --name comfy-g5 --instance-type g5.xlarge --expires-in 4h
+python3 studio workstation create --profile gpu --name comfy-g6 --instance-type g6.xlarge --expires-in 4h
 python3 studio workstation create --profile cpu --name ayo --expires-in 4h
 python3 studio workstation list
 python3 studio workstation status art
@@ -265,8 +270,9 @@ to remove those safeguards before reusing the name. This explicit cleanup checks
 resource ownership and absence; it does not run automatically on a create error.
 
 GPU sizes share the regional **Running On-Demand G and VT instances** vCPU quota.
-A running `g4dn.xlarge` uses 4 vCPUs and `g4dn.2xlarge` needs 8, so running both
-requires at least 12. Free sufficient quota by stopping an unused GPU workstation,
+A running `g4dn.xlarge`, `g5.xlarge` or `g6.xlarge` uses 4 vCPUs, and
+`g4dn.2xlarge` needs 8. Running one of each size requires at least 12 vCPUs.
+Free sufficient quota by stopping an unused GPU workstation,
 or request a quota increase before retrying. Optional failure diagnostics query
 CloudFormation events after the existing ownership-checked stop attempt.
 

@@ -84,6 +84,18 @@ GPU-family path, pinned archives, AMI, storage and native stop schedules. No
 upstream provisioning code changes. Issue #149 records validation results and
 remaining live acceptance.
 
+## A10G and L4 GPU workstations (Issue #190)
+
+The persistent GPU profile accepts `g5.xlarge` and `g6.xlarge` through the CLI,
+rendered CloudFormation parameters and inventory. Shared readiness checks verify
+T4, A10G or L4 hardware and accelerated OpenGL before the AWS lifetime handoff.
+A failed NVIDIA probe propagates even if it prints a recognizable GPU name.
+RES 2026.06 commit `1f526a241fb293a29fb018f08ccf81c100c05a42` already dispatches
+`g5` and `g6` through `install_nvidia_grid_drivers` in
+`source/idea/idea-bootstrap/resources/scripts/dcv/linux/gpu_drivers.sh`.
+The existing pinned bootstrap, driver IAM policy and `STUDIO_GPU_FAMILIES`
+configuration provide that path. Validation is recorded in Issue #190.
+
 ## Creation failure diagnostics (Issue #151)
 
 The guarded-create error path reports CloudFormation resource failure reasons and

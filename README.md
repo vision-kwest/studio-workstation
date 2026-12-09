@@ -28,6 +28,12 @@ python3 studio workstation list
 python3 studio workstation connect art
 ```
 
+For native BF16 workflows, select `--instance-type g5.xlarge` (NVIDIA A10G)
+or `--instance-type g6.xlarge` (NVIDIA L4) with `--profile gpu`.
+Both offer 24 GB of advertised GPU memory and 16 GiB of host RAM.
+See the [GPU profile](docs/gpu-workstation-profile.md#gpu-types-and-bf16)
+for hardware comparisons, ComfyUI precision settings and validation status.
+
 Use the authorized account and `us-east-1`. Create is billable without `--dry-run`.
 Omit `--name` for a generated name. No user cleanup token or disk-cleanup delay.
 CPU/GPU create/start automatically uses `dcv.kwesidavis.com` when it is unassigned.

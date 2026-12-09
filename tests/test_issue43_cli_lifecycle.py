@@ -132,7 +132,8 @@ class NamedLifecycleTests(CliFixture):
 
     def test_instance_type_must_match_profile_before_any_aws_call(self):
         for profile, instance_type in (('cpu', 'g4dn.2xlarge'), ('publisher', 'g4dn.2xlarge'),
-                                       ('gpu', 'm7i.large'), ('gpu', 'g4dn.4xlarge')):
+                                       ('cpu', 'g5.xlarge'), ('publisher', 'g6.xlarge'),
+                                       ('gpu', 'm7i.large'), ('gpu', 'g4dn.4xlarge'), ('gpu', 'g6.2xlarge')):
             with self.subTest(profile=profile, instance_type=instance_type), self.assertRaises(SystemExit):
                 self.invoke('create', '--profile', profile, '--instance-type', instance_type)
         self.assertEqual(self.aws.calls, [])
@@ -572,11 +573,13 @@ class AutoStopLifecycleTests(CliFixture):
 
 class ProfileAutoStopTests(CliFixture):
     def test_every_profile_supports_four_hour_stop_extension_restart_and_destroy(self):
-        cases = [(profile, None) for profile in inventory.PROFILES] + [('gpu', 'g4dn.2xlarge')]
+        cases = [(profile, None) for profile in inventory.PROFILES] + [
+            ('gpu', instance_type) for instance_type in ('g4dn.2xlarge', 'g5.xlarge', 'g6.xlarge')]
         for profile, instance_type in cases:
             with self.subTest(profile=profile, instance_type=instance_type):
                 self.now = NOW
-                name = 'ayo' if profile == 'cpu' else profile + '-timer' + ('-2x' if instance_type else '')
+                name = 'ayo' if profile == 'cpu' else profile + '-timer' + (
+                    '-' + instance_type.replace('.', '-') if instance_type else '')
                 self.aws.calls.clear()
                 options = ('--instance-type', instance_type) if instance_type else ()
                 selected = self.create(profile, name, '--expires-in', '4h', *options)

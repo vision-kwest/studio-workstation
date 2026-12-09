@@ -221,9 +221,10 @@ class StudioCliTests(unittest.TestCase):
     @mock.patch("time.sleep")
     def test_readiness_failure_reports_last_native_check_and_ssm_identity(self, sleep, aws, iid):
         unsafe = ("inactive\nSECRET_STDOUT\nprefix Checking DCV console session\n"
-                  "Checking NVIDIA T4 SECRET_SUFFIX\n")
+                  "Checking NVIDIA GPU SECRET_SUFFIX\n")
         for markers, label in [
             ("Checking RES desktop readiness marker\nChecking GDM and DCV services\n", "GDM and DCV services"),
+            ("Checking NVIDIA GPU\n", "NVIDIA GPU"),
             ("", "not reported"),
         ]:
             with self.subTest(label=label), mock.patch.object(cli.progress, "checkpoint") as checkpoint:
@@ -231,7 +232,7 @@ class StudioCliTests(unittest.TestCase):
                 aws.side_effect = [
                     {"Command": {"CommandId": "readiness-command"}},
                     {"Status": "Failed", "StandardOutputContent": markers + unsafe,
-                     "StandardErrorContent": "Checking NVIDIA T4\nSECRET_STDERR"},
+                     "StandardErrorContent": "Checking NVIDIA GPU\nSECRET_STDERR"},
                 ]
                 with self.assertRaises(ValueError) as raised:
                     cli.gpu_ready(STACK, "us-east-1")

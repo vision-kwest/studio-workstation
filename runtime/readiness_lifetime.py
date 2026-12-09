@@ -28,7 +28,8 @@ def checks(gpu):
               "echo 'Checking DCV HTTPS endpoint'",
               "curl -k -fsS --connect-timeout 5 --max-time 10 https://127.0.0.1:8443/ >/dev/null"]
     if gpu:
-        checks += ["echo 'Checking NVIDIA T4'", "nvidia-smi -L | grep -q 'Tesla T4'",
+        checks += ["echo 'Checking NVIDIA GPU'", "gpu_info=$(nvidia-smi -L)",
+                   "printf '%s\\n' \"$gpu_info\" | grep -Eq '^GPU [0-9]+: (Tesla T4|NVIDIA (T4|A10G|L4)) \\(UUID: GPU-'",
                    "echo 'Checking Xorg'", "pgrep -x Xorg >/dev/null",
                    "echo 'Checking NVIDIA OpenGL'",
                    "auth=$(ps -C Xorg -o args= | sed -n 's/.*-auth \\([^ ]*\\).*/\\1/p')",
@@ -36,7 +37,7 @@ def checks(gpu):
                    "set -- /tmp/.X11-unix/X[0-9]*",
                    "test \"$#\" -eq 1; test -S \"$1\"",
                    "gl_info=$(DISPLAY=:${1##*/X} XAUTHORITY=\"$auth\" __GLX_VENDOR_LIBRARY_NAME=nvidia glxinfo -B)",
-                   "printf '%s\\n' \"$gl_info\" | grep -q 'OpenGL renderer string: Tesla T4'"]
+                   "printf '%s\\n' \"$gl_info\" | grep -Eq '^OpenGL renderer string: (Tesla T4|NVIDIA (T4|A10G|L4))(/|$)'"]
     checks += [
         "echo 'Checking shared software setup'",
         "systemctl is-active studio-software-setup.service >/dev/null",

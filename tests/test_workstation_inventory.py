@@ -73,6 +73,15 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(stale["state"], "missing")
         self.assertIsNone(stale["dcv_url"])
 
+    def test_legacy_gpu_stacks_infer_g5_and_g6_profiles(self):
+        for instance_type in ("g5.xlarge", "g6.xlarge"):
+            with self.subTest(instance_type=instance_type):
+                self.stacks[0]["Parameters"][1]["ParameterValue"] = instance_type
+                self.vms[0]["InstanceType"] = instance_type
+                row = next(r for r in inventory.list_workstations(self.aws, "us-east-1")
+                           if r["name"] == "studio-gpu-art")
+                self.assertEqual((row["profile"], row["dcv_url"]), ("gpu", "https://203.0.113.1:8443"))
+
     def test_stack_failure_before_ec2_is_not_hidden(self):
         self.stacks[0]["StackStatus"] = "ROLLBACK_COMPLETE"
         self.resources[self.stacks[0]["StackId"]] = []

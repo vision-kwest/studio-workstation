@@ -21,6 +21,60 @@ reuse, near-deadline races and existing deployments that still have legacy timer
 Source/offline validation and observed live acceptance are recorded separately in
 the Issue #68 implementation PR.
 
+## GPU types and BF16
+
+Select the type when creating a GPU workstation.
+
+```bash
+python3 studio workstation create --profile gpu --name comfy-g5 --instance-type g5.xlarge --expires-in 4h
+python3 studio workstation create --profile gpu --name comfy-g6 --instance-type g6.xlarge --expires-in 4h
+```
+
+| Instance type | GPU | Advertised GPU memory | vCPUs | Host RAM | Native BF16 |
+|---|---|---|---|---|---|
+| `g4dn.xlarge` | T4 | 16 GB | 4 | 16 GiB | No |
+| `g4dn.2xlarge` | T4 | 16 GB | 8 | 32 GiB | No |
+| `g5.xlarge` | A10G | 24 GB | 4 | 16 GiB | Yes |
+| `g6.xlarge` | L4 | 24 GB | 4 | 16 GiB | Yes |
+
+The new types offer more GPU memory and native BF16, with half the host RAM of
+`g4dn.2xlarge`. Account for host memory used while loading and offloading models.
+Available VRAM also depends on the driver, desktop and running applications.
+Hardware specifications are published by [AWS G4](https://aws.amazon.com/ec2/instance-types/g4/),
+[AWS G5](https://aws.amazon.com/ec2/instance-types/g5/) and
+[AWS G6](https://aws.amazon.com/ec2/instance-types/g6/).
+NVIDIA documents BF16 support on Ampere and Ada in its
+[hardware support matrix](https://docs.nvidia.com/deeplearning/transformer-engine/support_matrix.html).
+
+ComfyUI can already select FP16 on a T4, so adding `--force-fp16` can leave a
+workflow's precision and speed the same. On a BF16-capable GPU, `COMFY --bf16-unet`
+requests BF16 for the diffusion model. Remove an existing `--force-fp16` argument
+when trying that setting. Model support, custom nodes and offloading still affect
+execution time. Compare the same workflow and settings after model loading.
+See ComfyUI's [precision selection](https://github.com/Comfy-Org/ComfyUI/blob/master/comfy/model_management.py)
+and [arguments](https://github.com/Comfy-Org/ComfyUI/blob/master/comfy/cli_args.py).
+
+For live acceptance, run this in the Python environment used by the selected
+ComfyUI installation on each new GPU. Check native support explicitly, because
+PyTorch's default probe also permits emulation.
+
+```python
+import torch
+
+print(torch.cuda.get_device_name())
+print(torch.cuda.get_device_capability())
+assert torch.cuda.is_bf16_supported(including_emulation=False)
+value = torch.randn((256, 256), device="cuda", dtype=torch.bfloat16)
+result = value @ value
+torch.cuda.synchronize()
+assert result.dtype == torch.bfloat16 and torch.isfinite(result).all().item()
+```
+
+The CLI, rendered template, readiness commands and lifecycle have offline
+regression coverage for both new types. Fresh driver/DCV setup and native BF16
+execution require live acceptance. Evidence is tracked in
+[Issue #190](https://github.com/vision-kwest/studio-workstation/issues/190).
+
 ## Historical GPU acceptance
 
 **Historical acceptance:** GPU AMI `ami-027c98f85b155c2ac` passed live validation in October–November 2026 but later failed on kernel `7.0.0-1017-aws` with an NVIDIA module installed only for `7.0.0-1014-aws`. **Draft Issue #100** switches new GPU launches to Canonical Ubuntu 24.04 `ami-0d6dd9e8265d48906` (the old GPU recipe’s parent), leaving the RES 2026.06 guest driver installer responsible for installing NVIDIA after dependencies/reboots. This change is **offline-only until separately approved live acceptance**. Merged PR #65 completed GPU Studio CLI creation, local DCV password login, NVIDIA OpenGL, stop/start persisted-file verification, and exact test teardown ([Issue #46](https://github.com/vision-kwest/studio-workstation/issues/46)). The successful 0.1.11/1 GPU Image Builder image was built separately; its Image Builder **pipeline remains disabled and points to recipe 0.1.10**.
@@ -29,7 +83,7 @@ For the current user-facing commands, use [Studio CLI](studio-cli.md). Earlier s
 
 ## Runtime and GPU integration
 
-- The renderer in [`runtime/render_workstation.py`](../runtime/render_workstation.py) accepts `--profile gpu` and invokes the original RES 2026.06 host installer with `-g NVIDIA`. Ordinary persistent workstations allow `g4dn.xlarge` (default) or `g4dn.2xlarge`, selected at creation with `--instance-type`; the historical temporary Task 7 path remains limited to `g4dn.xlarge`.
+- The renderer accepts `--profile gpu` and invokes the RES 2026.06 host installer with `-g NVIDIA`. Persistent workstations accept the four types above, selected at creation with `--instance-type`. GPU readiness verifies supported NVIDIA hardware and accelerated OpenGL. The historical temporary Task 7 path uses `g4dn.xlarge`. See [the renderer](../runtime/render_workstation.py).
 - **Issue #168 DKMS candidate published; fresh GPU and staged-kernel checks passed:** the new installer installs DKMS before NVIDIA, requests native registration, and verifies current/staged-kernel coverage. Independent APT-update and authenticated-login acceptance remain pending. Exact version/hash and evidence are in [runtime release provenance](../runtime/README.md#november-23-nvidia-dkms-candidate-issue-168).
 - New GPU launches use a driver-free Canonical base and let the **existing RES post-reboot installer** install NVIDIA GRID. The application archive, RES cloud-init/reboot continuation and DCV setup are preserved. Before promotion, verify fresh GPU/DCV setup and a subsequent APT-triggered kernel rebuild and reboot.
 - `STUDIO_STANDALONE=true` isolates RES-only broker, cluster-setting and external identity dependencies while using DCV Linux `system` authentication.
