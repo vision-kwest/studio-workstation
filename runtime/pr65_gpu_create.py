@@ -160,7 +160,9 @@ def create_guarded(aws_call, region, stack, template, parameters, *, minutes=150
         raise RuntimeError("Unrecognized stack identity; inspect CloudFormation provisioning")
     if desktop:
         progress.stage("AWS accepted workstation creation. SAFE TO DISCONNECT OR CLOSE LAPTOP.")
-        progress.stage("Provisioning continues in AWS; creation can still fail. Continuing to monitor progress.")
+        progress.stage("Provisioning, shared /studio setup and automatic stop continue in AWS; creation can still fail.")
+        progress.stage("Shared hostname assignment requires this CLI to stay connected. "
+                       f"If you disconnect, run after setup: python3 studio workstation hostname assign {stack}")
     from runtime.workstation_inventory import context
     try:
         aws_call(region, "cloudformation", "wait", "stack-create-complete", "--stack-name", stack_id)
