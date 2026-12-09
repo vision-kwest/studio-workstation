@@ -268,10 +268,16 @@ def test_progress_never_changes_lifecycle_aws_calls_or_guards(profile):
             for action in ("stop", "start", "destroy"):
                 stdout = io.StringIO()
                 argv = [action, "art"] + (["--quiet"] if quiet else [])
+                if action == "start" and profile == "cpu":  # This fixture models an older untimed CPU.
+                    argv += ["--allow-untimed"]
                 with contextlib.redirect_stdout(stdout):
                     cli.main(argv)
                 results.append(json.loads(stdout.getvalue()))
-        assert bool(stderr.getvalue()) is not quiet
+        assert ("command finished" in stderr.getvalue()) is not quiet
+        if profile == "cpu":
+            assert "workstation stop art" in stderr.getvalue()
+        elif quiet:
+            assert not stderr.getvalue()
         assert not aws.volumes and not aws.schedules
         assert aws.address["AllocationId"] == h.EIP_ID and "InstanceId" not in aws.address
         if profile == "gpu":
@@ -305,7 +311,7 @@ class TestCreateProgress(CliFixture):
                 else:
                     self.assertIn(plan, stderr.getvalue())
                     self.assertIn("command finished", stderr.getvalue())
-                    self.assertEqual("SAFE TO DISCONNECT OR CLOSE LAPTOP." in stderr.getvalue(), profile == "gpu")
+                    self.assertIn("SAFE TO DISCONNECT OR CLOSE LAPTOP.", stderr.getvalue())
                 for pin in (cli.DEFAULT_REZ_VERSION_ID, cli.DEFAULT_REZ_SHA256, override[1], override[3]):
                     self.assertNotIn(pin, stdout.getvalue() + stderr.getvalue())
 

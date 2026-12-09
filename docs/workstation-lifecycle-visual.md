@@ -20,7 +20,7 @@ flowchart TD
 ## Operational rules
 
 - **Create** immediately deploys a billable stack unless `--dry-run` is supplied. There is no `--yes`, `--confirm-stack`, or `--confirm-instance`.
-- **Stop and expiration** preserve saved files on EBS and the CloudFormation stack. All profiles support `--expires-in`; CPU and publisher opt in at create, while GPU defaults to 150 minutes. Compute charges end when EC2 stops; retained storage and applicable public IPv4 charges continue. RAM and instance-store data are not preserved.
+- **Stop and expiration** preserve saved files on EBS and the CloudFormation stack. CPU and GPU desktops default to 150 minutes from readiness. All profiles support `--expires-in`. Publishers opt in at create. Compute charges end when EC2 stops; retained storage and applicable public IPv4 charges continue. RAM and instance-store data are not preserved.
 - **Start** verifies a fresh configured stop deadline before starting the same instance/disk. It reuses the last create/start duration unless `--expires-in` supplies another positive `m`, `h` or `d` duration. There is no four-hour cap. Public IPv4 can change, so verify DCV readiness again.
 - **Connect** prints the current DCV URL. DCV authenticates the local `workstation` account (set a strong password interactively via SSM). No inbound SSH is required.
 - **Destroy** uses `destroy NAME`. CloudFormation permanently deletes the workstation, its local EBS and owned stop schedule; the CLI checks resource absence before reporting completion.

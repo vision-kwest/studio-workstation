@@ -222,7 +222,9 @@ class NamedLifecycleTests(CliFixture):
         with (patch.object(eip,'assign',side_effect=RuntimeError('hostname unavailable')),
               patch.object(cli,'wait_dcv',side_effect=[{'url':'https://203.0.113.1:8443'},ValueError('DCV HTTPS unreachable')])):
             with self.assertRaises(SystemExit):self.create('cpu','failed')
-        self.assertEqual(inventory.context(self.aws,h.REGION,'failed')['state'],'stopped')
+        status = json.loads(self.invoke('status', 'failed'))
+        self.assertEqual((status['state'], status['expiration']['phase']), ('running', 'setup'))
+        self.assertEqual(dt.datetime.fromisoformat(status['expiration']['stop_at']), NOW + dt.timedelta(hours=1))
 
     def test_publisher_and_dry_runs_never_attempt_hostname_assignment(self):
         with patch.object(eip,'assign') as assign:
@@ -239,7 +241,7 @@ class NamedLifecycleTests(CliFixture):
         b=inventory.context(self.aws,h.REGION,'art')
         self.assertEqual(b['state'],'running')
         self.assertEqual(self.aws.vms[a['instance']]['State']['Name'],'running')
-        self.assertEqual(len(self.aws.schedules),1)
+        self.assertEqual(set(self.aws.schedules), {'studio-stop-' + c['token'] for c in (a, b)})
         self.assertIn('not ready', self.errors.getvalue())
         self.assertIn('AWS stop deadline remains armed', self.errors.getvalue())
 
@@ -660,17 +662,52 @@ class ProfileAutoStopTests(CliFixture):
                     self.assertEqual(self.aws.volumes, volumes)
                     self.aws.schedules[timer], stack['Tags'] = spec, copy.deepcopy(original_tags)
 
-    def test_untimed_cpu_and_publisher_preserve_their_existing_start_behavior(self):
-        for profile in ('cpu', 'publisher'):
-            selected = self.create(profile, profile + '-untimed')
-            self.assertNotIn('expiration', json.loads(self.invoke('status', selected['stack'])))
-            self.invoke('stop', selected['stack'])
-            self.aws.calls.clear()
-            with self.assertRaises(SystemExit):
-                self.invoke('start', selected['stack'], '--expires-in', '4h')
-            self.assertFalse(self.aws.writes)
-            self.assertEqual(json.loads(self.invoke('start', selected['stack']))['state'], 'running')
-            self.assertFalse(self.aws.schedules)
+    def test_default_cpu_arms_stop_and_rearms_after_expiry_without_flags(self):
+        created = json.loads(self.invoke('create', '--name', 'edit'))
+        self.assertEqual((created['profile'], created['expiration']['duration_minutes'],
+                          created['expiration']['phase']), ('cpu', 150, 'setup'))
+        (timer,) = self.aws.schedules
+        self.assertEqual(json.loads(self.aws.schedules[timer]['Target']['Input']), {'InstanceIds': [created['instance']]})
+        self.assertEqual(self.aws.schedules[timer]['Target']['Arn'], guard.STOP)
+        disks = copy.deepcopy(self.aws.volumes)
+        self.now += dt.timedelta(hours=1)
+        self.aws.fire_schedule(timer)
+        self.assertEqual(json.loads(self.invoke('status', 'edit'))['state'], 'stopped')
+        self.aws.calls.clear()
+        restarted = json.loads(self.invoke('start', 'edit'))
+        self.assertEqual((restarted['instance'], restarted['expiration']['duration_minutes']), (created['instance'], 150))
+        calls = [c[:2] for c in self.aws.calls]
+        self.assertLess(calls.index(('scheduler', 'update-schedule')), calls.index(('ec2', 'start-instances')))
+        self.assertEqual(self.aws.volumes, disks)
+
+    def test_existing_untimed_cpu_requires_explicit_manual_start(self):
+        selected = self.aws.desktop('old-edit', 'cpu')
+        status = json.loads(self.invoke('status', 'old-edit'))
+        self.assertEqual(status['expiration']['status'], 'unconfigured')
+        self.assertIn('workstation stop old-edit', status['expiration']['warning'])
+        self.invoke('stop', 'old-edit')
+        self.aws.calls.clear()
+        for options in ((), ('--expires-in', '4h'), ('--expires-in', '4h', '--allow-untimed')):
+            with self.subTest(options=options), self.assertRaises(SystemExit):
+                self.invoke('start', 'old-edit', '--quiet', *options)
+            self.assertIn('--allow-untimed', self.errors.getvalue())
+        self.assertIsNone(eip._reachable(self.aws, selected, cli.verified_dcv_hostname, restart=True))
+        self.assertFalse(self.aws.writes)
+        started = json.loads(self.invoke('start', 'old-edit', '--quiet', '--allow-untimed'))
+        self.assertEqual((started['instance'], started['state']), (selected['instance'], 'running'))
+        self.assertIn('workstation stop old-edit', self.errors.getvalue())
+        self.assertFalse(self.aws.schedules)
+
+    def test_untimed_publisher_preserves_existing_start_behavior(self):
+        selected = self.create('publisher', 'publish-untimed')
+        self.assertNotIn('expiration', json.loads(self.invoke('status', selected['stack'])))
+        self.invoke('stop', selected['stack'])
+        self.aws.calls.clear()
+        with self.assertRaises(SystemExit):
+            self.invoke('start', selected['stack'], '--expires-in', '4h')
+        self.assertFalse(self.aws.writes)
+        self.assertEqual(json.loads(self.invoke('start', selected['stack']))['state'], 'running')
+        self.assertFalse(self.aws.schedules)
 
     def test_timed_cpu_hostname_recovery_rearms_before_restarting_compute(self):
         selected = self.create('cpu', 'timed-owner', '--expires-in', '4h')

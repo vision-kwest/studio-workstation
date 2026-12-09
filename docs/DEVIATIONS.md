@@ -236,6 +236,10 @@ in the implementation PR and [runtime provenance](../runtime/README.md).
 
 ## Readiness-based workstation lifetime (Issue #68)
 
+The CPU profile now selects the same 150-minute default as GPU (#186). Both
+use the existing desktop readiness handoff and stack-owned stop schedule.
+Older untimed CPU stacks require an explicit manual start through the Studio CLI.
+
 The original CLI starts the selected lifetime after CloudFormation completes,
 before RES and Studio setup. New timed CPU/GPU stacks retain the native stop
 schedule but initially allow 60 minutes for setup. A stack-owned SSM Automation
