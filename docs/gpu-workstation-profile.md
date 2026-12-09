@@ -8,10 +8,11 @@ Explicit `destroy NAME` permanently removes the workstation and local disks.
 `DeleteOnTermination=true` does not delete a disk when its instance stops.
 
 ```bash
-python3 studio workstation create --profile gpu --name art --expires-in 8h
-python3 studio workstation stop art
-python3 studio workstation start art --expires-in 1d
-python3 studio workstation extend-expiration art --additional-minutes 480
+python3 studio workstation create --profile gpu --expires-in 8h
+read -r -p "Workstation name from create/list: " WORKSTATION_NAME
+python3 studio workstation stop "$WORKSTATION_NAME"
+python3 studio workstation start "$WORKSTATION_NAME" --expires-in 1d
+python3 studio workstation extend-expiration "$WORKSTATION_NAME" --additional-minutes 480
 ```
 
 Create defaults to `150m`; positive whole `m`, `h` and `d` durations have no
@@ -26,8 +27,8 @@ the Issue #68 implementation PR.
 Select the type when creating a GPU workstation.
 
 ```bash
-python3 studio workstation create --profile gpu --name comfy-g5 --instance-type g5.xlarge --expires-in 4h
-python3 studio workstation create --profile gpu --name comfy-g6 --instance-type g6.xlarge --expires-in 4h
+python3 studio workstation create --profile gpu --instance-type g5.xlarge --expires-in 4h
+python3 studio workstation create --profile gpu --instance-type g6.xlarge --expires-in 4h
 ```
 
 | Instance type | GPU | Advertised GPU memory | vCPUs | Host RAM | Native BF16 |
@@ -131,7 +132,7 @@ existing shared-role grants remain available for older stacks.
 ## Offline render for review
 
 ```bash
-python3 studio workstation create --profile gpu --name art \
+python3 studio workstation create --profile gpu \
   --expires-in 8h --dry-run
 ```
 

@@ -42,7 +42,7 @@ def test_default_heartbeat_covers_three_minutes_without_aws(monkeypatch, capsys)
 
     monkeypatch.setattr(progress, "Event", SimulatedWait)
     monkeypatch.setattr(progress.time, "monotonic", lambda: clock[0])
-    with progress.operation("stop", "art"):
+    with progress.operation("stop", "test-gpu-primary"):
         progress.stage("Waiting for EC2 to stop")
         progress.observe("ec2", {"StoppingInstances": [{"CurrentState": {"Name": "stopping"}}]})
         begin.set()
@@ -62,7 +62,7 @@ def test_real_subprocess_progress_flushes_before_exit_with_clean_stdout():
 from runtime import cli_progress as progress
 from scripts import studio_workstation_cli as cli
 import sys
-with progress.operation('stop', 'art', interval=0.03):
+with progress.operation('stop', 'test-gpu-primary', interval=0.03):
     progress.stage('Waiting for EC2')
     print(cli.run([sys.executable, '-c',
           {payload!r},
@@ -85,7 +85,7 @@ with progress.operation('stop', 'art', interval=0.03):
 ])
 def test_failure_and_interrupt_propagate_and_stop_reporter(error, event, capsys):
     with pytest.raises(type(error)) as raised:
-        with progress.operation("destroy", "art", interval=0.01):
+        with progress.operation("destroy", "test-gpu-primary", interval=0.01):
             progress.stage("Deleting workstation")
             raise error
     assert raised.value is error
@@ -100,7 +100,7 @@ def test_failure_and_interrupt_propagate_and_stop_reporter(error, event, capsys)
 def test_actual_subprocess_failure_preserves_exit_and_command(capsys):
     command = [sys.executable, "-c", "raise SystemExit(7)", "SECRET_ARGUMENT"]
     with pytest.raises(subprocess.CalledProcessError) as raised:
-        with progress.operation("run", "publish"):
+        with progress.operation("run", "test-publisher"):
             cli.run(command)
     assert raised.value.returncode == 7 and raised.value.cmd == command
     assert "SECRET_ARGUMENT" not in capsys.readouterr().err
@@ -108,7 +108,7 @@ def test_actual_subprocess_failure_preserves_exit_and_command(capsys):
 
 def test_observations_include_only_allowlisted_states(capsys):
     secret = "SECRET_CREDENTIAL_OR_CLEANUP_TOKEN"
-    with progress.operation("run", "publish"):
+    with progress.operation("run", "test-publisher"):
         progress.observe("ssm", {"Status": "InProgress", "StandardOutputContent": secret,
                                 "StandardErrorContent": secret, "Parameters": {"commands": [secret]}})
         progress.observe("cloudformation", {"Stacks": [{"StackStatus": "CREATE_IN_PROGRESS",
@@ -125,7 +125,7 @@ def test_observations_include_only_allowlisted_states(capsys):
 def test_checkpoint_freshness_and_unchanged_time_are_independent(monkeypatch, capsys):
     clock = [0.0]
     monkeypatch.setattr(progress.time, "monotonic", lambda: clock[0])
-    with progress.operation("start", "art", interval=3600):
+    with progress.operation("start", "test-gpu-primary", interval=3600):
         assert "last_age=unknown" in capsys.readouterr().err
         for observed, reported in ((0, 15), (20, 25)):
             clock[0] = observed
@@ -170,9 +170,9 @@ def test_readiness_retry_preserves_requests_checks_and_safe_diagnostics(gpu, suc
         with patch.object(cli, "instance_id", return_value="i-0123456789abcdef0"), \
              patch.object(cli.subprocess, "check_output", side_effect=execute), \
              patch.object(cli.time, "sleep", side_effect=sleep), contextlib.redirect_stderr(stderr):
-            with progress.operation("start", "art", enabled=not quiet, interval=3600):
+            with progress.operation("start", "test-gpu-primary", enabled=not quiet, interval=3600):
                 try:
-                    cli.wait_gpu_bootstrap("art", h.REGION, gpu=gpu, attempts=2, sleep=sleep)
+                    cli.wait_gpu_bootstrap("test-gpu-primary", h.REGION, gpu=gpu, attempts=2, sleep=sleep)
                 except RuntimeError as exc:
                     error = str(exc)
         assert pauses == [5, 15, 5]
@@ -208,15 +208,15 @@ def test_closed_stderr_never_interrupts_work_or_cleanup(failure):
 
     completed = []
     with contextlib.redirect_stderr(ClosedStream()):
-        with progress.operation("destroy", "art"):
+        with progress.operation("destroy", "test-gpu-primary"):
             progress.stage("Verifying resource absence")
             completed.append("cleanup")
     assert completed == ["cleanup"]
     assert not any(t.name == "studio-progress" for t in threading.enumerate())
 
 
-@pytest.mark.parametrize("argv", [["--quiet", "stop", "art"], ["stop", "art", "--quiet"],
-                                 ["--no-progress", "stop", "art"], ["stop", "art", "--no-progress"]])
+@pytest.mark.parametrize("argv", [["--quiet", "stop", "test-gpu-primary"], ["stop", "test-gpu-primary", "--quiet"],
+                                 ["--no-progress", "stop", "test-gpu-primary"], ["stop", "test-gpu-primary", "--no-progress"]])
 def test_quiet_aliases_keep_json_and_suppress_progress(argv, monkeypatch, capsys):
     monkeypatch.setattr(cli, "command", lambda args: print(json.dumps({"state": "stopped"})))
     cli.main(argv)
@@ -229,7 +229,7 @@ def test_cli_error_does_not_echo_sensitive_subprocess_arguments(monkeypatch, cap
         raise subprocess.CalledProcessError(254, ["aws", "--parameters", "SECRET_ARGUMENT"])
     monkeypatch.setattr(cli, "command", fail)
     with pytest.raises(SystemExit) as raised:
-        cli.main(["stop", "art"])
+        cli.main(["stop", "test-gpu-primary"])
     stderr = capsys.readouterr().err
     assert raised.value.code == 1 and "SECRET_ARGUMENT" not in stderr
     assert "254" in stderr and "failed" in stderr
@@ -238,7 +238,7 @@ def test_cli_error_does_not_echo_sensitive_subprocess_arguments(monkeypatch, cap
 @pytest.mark.parametrize("profile", ["cpu", "gpu"])
 def test_progress_never_changes_lifecycle_aws_calls_or_guards(profile):
     baseline = AWS()
-    selected = baseline.desktop("art", profile)
+    selected = baseline.desktop("test-gpu-primary", profile)
     baseline.address.update(InstanceId=selected["instance"], AssociationId="eipassoc-reviewed",
                             NetworkInterfaceId=baseline.vms[selected["instance"]]["NetworkInterfaces"][0]["NetworkInterfaceId"])
     baseline.address["Tags"] += tags({"StudioDcvInstanceId": selected["instance"]})
@@ -267,11 +267,17 @@ def test_progress_never_changes_lifecycle_aws_calls_or_guards(profile):
              contextlib.redirect_stderr(stderr):
             for action in ("stop", "start", "destroy"):
                 stdout = io.StringIO()
-                argv = [action, "art"] + (["--quiet"] if quiet else [])
+                argv = [action, "test-gpu-primary"] + (["--quiet"] if quiet else [])
+                if action == "start" and profile == "cpu":  # This fixture models an older untimed CPU.
+                    argv += ["--allow-untimed"]
                 with contextlib.redirect_stdout(stdout):
                     cli.main(argv)
                 results.append(json.loads(stdout.getvalue()))
-        assert bool(stderr.getvalue()) is not quiet
+        assert ("command finished" in stderr.getvalue()) is not quiet
+        if profile == "cpu":
+            assert "workstation stop test-gpu-primary" in stderr.getvalue()
+        elif quiet:
+            assert not stderr.getvalue()
         assert not aws.volumes and not aws.schedules
         assert aws.address["AllocationId"] == h.EIP_ID and "InstanceId" not in aws.address
         if profile == "gpu":
@@ -305,7 +311,7 @@ class TestCreateProgress(CliFixture):
                 else:
                     self.assertIn(plan, stderr.getvalue())
                     self.assertIn("command finished", stderr.getvalue())
-                    self.assertEqual("SAFE TO DISCONNECT OR CLOSE LAPTOP." in stderr.getvalue(), profile == "gpu")
+                    self.assertIn("SAFE TO DISCONNECT OR CLOSE LAPTOP.", stderr.getvalue())
                 for pin in (cli.DEFAULT_REZ_VERSION_ID, cli.DEFAULT_REZ_SHA256, override[1], override[3]):
                     self.assertNotIn(pin, stdout.getvalue() + stderr.getvalue())
 
@@ -359,7 +365,7 @@ def test_publisher_build_remains_submission_without_waiting(capsys):
                 "Tags": [{"Key": "StudioRole", "Value": "Publisher"}],
                 "IamInstanceProfile": {"Arn": "arn:aws:iam::401233741942:instance-profile/" + publisher.PROFILE}}]}]}
         return {"Command": {"CommandId": "00000000-0000-0000-0000-000000000099", "Status": "Pending"}}
-    with progress.operation("run", "publish"):
+    with progress.operation("run", "test-publisher"):
         result = publisher.command(SimpleNamespace(region=h.REGION, instance_id="i-" + "a" * 17,
             action="publisher-run", operation="build", recipe_repo="vision-kwest/studio-openusd",
             recipe_ref="a" * 40, recipe_path="build.sh"), aws)

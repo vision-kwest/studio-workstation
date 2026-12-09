@@ -53,15 +53,16 @@ exit
 ## Create, list and connect
 
 ```bash
-python3 studio workstation create --profile gpu --name art --dry-run
-python3 studio workstation create --profile gpu --name art --expires-in 8h
-python3 studio workstation create --profile gpu --name resolve --instance-type g4dn.2xlarge --expires-in 8h
-python3 studio workstation create --profile gpu --name comfy-g5 --instance-type g5.xlarge --expires-in 4h
-python3 studio workstation create --profile gpu --name comfy-g6 --instance-type g6.xlarge --expires-in 4h
-python3 studio workstation create --profile cpu --name ayo --expires-in 4h
+python3 studio workstation create --profile gpu --dry-run
+python3 studio workstation create --profile gpu --expires-in 8h
+python3 studio workstation create --profile gpu --instance-type g4dn.2xlarge --expires-in 8h
+python3 studio workstation create --profile gpu --instance-type g5.xlarge --expires-in 4h
+python3 studio workstation create --profile gpu --instance-type g6.xlarge --expires-in 4h
+python3 studio workstation create --profile cpu --expires-in 4h
 python3 studio workstation list
-python3 studio workstation status art
-python3 studio workstation connect art
+read -r -p "Workstation name from create/list: " WORKSTATION_NAME
+python3 studio workstation status "$WORKSTATION_NAME"
+python3 studio workstation connect "$WORKSTATION_NAME"
 ```
 
 Omit `--name` to generate a unique `studio-PROFILE-ID` name. The workstation name is
@@ -92,12 +93,12 @@ or organizational policies can block bypassing certificate warnings.
 Set the Linux `workstation` password privately, once per new desktop:
 
 ```bash
-python3 studio workstation connect art --ssm
+python3 studio workstation connect "$WORKSTATION_NAME" --ssm
 # In the guest, interactively; never put the password in user data or a command log:
 sudo passwd workstation
 ```
 
-Then open the URL from `connect art` in your browser and log in as `workstation`.
+Then open the URL from `connect "$WORKSTATION_NAME"` in your browser and log in as `workstation`.
 SSM is administrative access, not a substitute for a working DCV login page.
 CPU/GPU create mounts the existing EFS read/write at `/opt/studio/packages` and
 exposes its user-owned `shared` directory as `/studio`. New desktop accounts use
@@ -233,10 +234,10 @@ Updating the repository does not retrofit an existing workstation's user data.
 ## Stop, restart and explicit destruction
 
 ```bash
-python3 studio workstation stop art
-python3 studio workstation start art --expires-in 1d
-python3 studio workstation check-ready art
-python3 studio workstation destroy art
+python3 studio workstation stop "$WORKSTATION_NAME"
+python3 studio workstation start "$WORKSTATION_NAME" --expires-in 1d
+python3 studio workstation check-ready "$WORKSTATION_NAME"
+python3 studio workstation destroy "$WORKSTATION_NAME"
 ```
 
 Manual stop and expiration preserve the same EC2 instance, CloudFormation
@@ -289,7 +290,7 @@ existing State Manager association as a fallback.
 State observations reuse existing responses; reporting makes no extra AWS calls.
 Progress reporting does not alter AWS operations or their retry limits.
 
-During timed CPU/GPU creation (including the GPU default), wait for this explicit
+During CPU/GPU creation, wait for this explicit
 progress message before disconnecting or closing your laptop:
 
 ```text
@@ -302,17 +303,16 @@ is verified. The earlier `Creating expiration safeguards` and `Creating workstat
 and automatic-stop timer` stages do not confirm that handoff. Acceptance does not
 mean the desktop is ready; AWS can still fail creation and roll it back. Optional
 shared-hostname assignment requires the CLI to remain connected. The notice is
-suppressed by `--quiet`/`--no-progress`; untimed CPU and publisher creation do not
-emit it. Monitoring continues normally if you leave the command running.
+suppressed by `--quiet`/`--no-progress`. Publisher creation omits this desktop readiness notice. Monitoring continues normally if you leave the command running.
 
 For example, a stop can show the following (illustrative elapsed times):
 
 ```text
-[2026-11-17T21:10:00+00:00] stop scope=art elapsed=0.0s stage=Validating request last=not observed last_age=unknown | started
-[2026-11-17T21:10:01+00:00] stop scope=art elapsed=1.0s stage=Stopping EC2 last=ec2:stopping last_age=0.0s | observed
-[2026-11-17T21:10:10+00:00] stop scope=art elapsed=10.0s stage=Waiting for ec2 instance-stopped last=ec2:stopping last_age=9.0s | heartbeat
-[2026-11-17T21:10:20+00:00] stop scope=art elapsed=20.0s stage=Waiting for ec2 instance-stopped last=ec2:stopping last_age=19.0s | heartbeat
-[2026-11-17T21:10:22+00:00] stop scope=art elapsed=22.0s stage=AWS waiter confirmed: ec2 instance-stopped last=ec2:stopping last_age=21.0s | progress
+[2026-11-17T21:10:00+00:00] stop scope=<workstation-name> elapsed=0.0s stage=Validating request last=not observed last_age=unknown | started
+[2026-11-17T21:10:01+00:00] stop scope=<workstation-name> elapsed=1.0s stage=Stopping EC2 last=ec2:stopping last_age=0.0s | observed
+[2026-11-17T21:10:10+00:00] stop scope=<workstation-name> elapsed=10.0s stage=Waiting for ec2 instance-stopped last=ec2:stopping last_age=9.0s | heartbeat
+[2026-11-17T21:10:20+00:00] stop scope=<workstation-name> elapsed=20.0s stage=Waiting for ec2 instance-stopped last=ec2:stopping last_age=19.0s | heartbeat
+[2026-11-17T21:10:22+00:00] stop scope=<workstation-name> elapsed=22.0s stage=AWS waiter confirmed: ec2 instance-stopped last=ec2:stopping last_age=21.0s | progress
 ```
 
 The command then reports EIP/certificate cleanup and finishes with total elapsed
@@ -360,9 +360,9 @@ desktop with an AWS-managed lifetime, its stop deadline remains armed after the
 CLI reports the failure. This diagnostic does not restart or repair bootstrap.
 
 ```bash
-python3 studio workstation stop art > stop.json
-python3 studio workstation stop art --no-progress > stop.json
-python3 studio workstation --quiet stop art > stop.json
+python3 studio workstation stop "$WORKSTATION_NAME" > stop.json
+python3 studio workstation stop "$WORKSTATION_NAME" --no-progress > stop.json
+python3 studio workstation --quiet stop "$WORKSTATION_NAME" > stop.json
 ```
 
 Successful create/start/stop/destroy/readiness commands keep their final JSON on
@@ -375,9 +375,9 @@ with JSON status `submitted` means the request was sent; use `result` to check t
 ## Automatic stop for every profile
 
 `--expires-in` accepts a positive whole duration with `m`, `h` or `d` units,
-such as `150m`, `8h` or `1d`, with CPU, GPU, and publisher profiles. GPU create defaults to `150m`. There is no
-four-hour ceiling; the duration must produce a valid future AWS schedule date.
-CPU and publisher create opt in with `--expires-in`; omitting it keeps their manual stop lifecycle.
+such as `150m`, `8h` or `1d`, with CPU, GPU, and publisher profiles. CPU and GPU create
+default to `150m` from readiness. Publisher create opts in with `--expires-in`.
+The duration must produce a valid future AWS schedule date.
 Publisher still requires its existing `--security-group-id` and dedicated instance profile.
 
 One native EventBridge Scheduler resource belongs to the workstation's
@@ -424,8 +424,8 @@ local saved work remains available. Publisher duration still begins after
 infrastructure creation and before a later start.
 
 ```bash
-python3 studio workstation status art
-python3 studio workstation extend-expiration art --additional-minutes 480
+python3 studio workstation status "$WORKSTATION_NAME"
+python3 studio workstation extend-expiration "$WORKSTATION_NAME" --additional-minutes 480
 ```
 
 An extension immediately moves the current deadline by a positive whole number
@@ -452,8 +452,13 @@ Existing timed desktops are not migrated automatically. Their status reports
 the updated source to obtain the server-side readiness lifetime; updating a local
 checkout does not add CloudFormation resources to an existing stack.
 
-An existing untimed CPU or publisher remains untimed. `start --expires-in` cannot
-add a timer to it; create a new workstation with `--expires-in` to opt in.
+On an older CPU created without a timer, `status NAME` reports `expiration.status`
+as `unconfigured`. If it is running, use `python3 studio workstation stop NAME` to stop
+compute and keep its root disk. To access its local files again, run
+`python3 studio workstation start NAME --allow-untimed` and stop it manually afterward.
+Ordinary `start NAME` leaves it stopped. Create a new CPU under a different name for
+automatic stop and copy any local files you need before retiring the older workstation.
+Existing untimed publishers retain their manual start/stop lifecycle.
 
 Updating the CLI does not disable, convert or re-enable old external destructive
 timers. `status` identifies a legacy deployment instead of presenting it as a
@@ -471,8 +476,8 @@ migration of a running workstation or its active installation.
 
 ```bash
 python3 studio workstation hostname status
-python3 studio workstation hostname assign art
-python3 studio workstation connect art
+python3 studio workstation hostname assign "$WORKSTATION_NAME"
+python3 studio workstation connect "$WORKSTATION_NAME"
 python3 studio workstation hostname release
 ```
 
@@ -514,18 +519,19 @@ explicit assignment remains available for an intentional transfer or retry.
 ## Publisher
 
 ```bash
-python3 studio workstation create --profile publisher --name publish \
+python3 studio workstation create --profile publisher \
   --security-group-id sg-004ad23682c7db931
-python3 studio workstation check-ready publish
-python3 studio workstation run publish --operation check
-python3 studio workstation run publish --operation build \
+read -r -p "Publisher name from create/list: " PUBLISHER_NAME
+python3 studio workstation check-ready "$PUBLISHER_NAME"
+python3 studio workstation run "$PUBLISHER_NAME" --operation check
+python3 studio workstation run "$PUBLISHER_NAME" --operation build \
   --recipe-repo vision-kwest/RECIPE_REPOSITORY \
   --recipe-ref FULL_40_CHARACTER_COMMIT_SHA --recipe-path recipes/BUILD.sh
-python3 studio workstation result publish --command-id COMMAND_UUID
-python3 studio workstation run publish --operation promote-test --package usd --version 26.05
-python3 studio workstation run publish --operation promote-prod --package usd --version 26.05
-python3 studio workstation stop publish
-python3 studio workstation destroy publish
+python3 studio workstation result "$PUBLISHER_NAME" --command-id COMMAND_UUID
+python3 studio workstation run "$PUBLISHER_NAME" --operation promote-test --package usd --version 26.05
+python3 studio workstation run "$PUBLISHER_NAME" --operation promote-prod --package usd --version 26.05
+python3 studio workstation stop "$PUBLISHER_NAME"
+python3 studio workstation destroy "$PUBLISHER_NAME"
 ```
 
 The existing publisher SG is an input, not a newly created/deleted resource.

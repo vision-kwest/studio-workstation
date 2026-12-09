@@ -65,11 +65,11 @@ def test_cli_parses_publisher_commands(monkeypatch):
     monkeypatch.setattr(module, "command", lambda args: seen.append(args))
     for argv in (
         ["create", "--profile", "publisher", "--security-group-id", "sg-test"],
-        ["status", "publish"],
-        ["start", "publish"],
-        ["stop", "publish"],
-        ["run", "publish", "--operation", "check"],
-        ["result", "publish", "--command-id",
+        ["status", "test-publisher"],
+        ["start", "test-publisher"],
+        ["stop", "test-publisher"],
+        ["run", "test-publisher", "--operation", "check"],
+        ["result", "test-publisher", "--command-id",
          "00000000-0000-0000-0000-000000000000"],
     ):
         module.main(argv)

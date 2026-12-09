@@ -134,7 +134,7 @@ Ollama, ComfyUI inference and Blender GPU rendering share the workstation's GPU.
 
 ## Acceptance and troubleshooting
 
-Live acceptance on the existing **art2** GPU workstation is recorded in [PR #185](https://github.com/vision-kwest/studio-workstation/pull/185) and the [dated acceptance record](../creative-mcp-acceptance.md). The shared installation, Blender control, ComfyUI execution, Unity scene authoring/save/reopen and OpenCode/Ollama-driven Blender and Unity calls passed on **2026-12-01 UTC**. The user activated Unity through Hub and opened the prepared project for the successful Unity follow-up.
+Live acceptance on the existing GPU workstation is recorded in [PR #185](https://github.com/vision-kwest/studio-workstation/pull/185) and the [dated acceptance record](../creative-mcp-acceptance.md). The shared installation, Blender control, ComfyUI execution, Unity scene authoring/save/reopen and OpenCode/Ollama-driven Blender and Unity calls passed on **2026-12-01 UTC**. The user activated Unity through Hub and opened the prepared project for the successful Unity follow-up.
 
 The initial Blender/Comfy checks ran as the ordinary workstation user using an authenticated Xvfb display while DCV was at its logged-out greeter. Fresh HOME/XDG checks reused that same host and its shared applications. The Unity follow-up used the user's existing desktop Editor after the user confirmed login. Same-instance stop/start recovery and retained-artifact integrity were checked; newly provisioned EC2 acceptance and automated DCV login were not tested.
 
@@ -142,7 +142,7 @@ Offline coverage includes **23 focused MCP tests and 24 environment checks**, wi
 
 | Check | Observable result | Status |
 |---|---|---|
-| Shared installation | Pinned packages install on the existing workstation and register with OpenCode | Live accepted on art2 |
+| Shared installation | Pinned packages install on the existing workstation and register with OpenCode | Live accepted on the existing workstation |
 | OpenCode → Ollama → Blender MCP | OpenCode 2.3.2's default agent uses `ollama/qwen3.5-9b-code:latest` to invoke the real Blender MCP and completes with exit 0 | Live accepted after the native telemetry-consent opt-out fix |
 | Blender control | Create a cube, save the scene, and read the object back through MCP | Live accepted |
 | Blender restart and fresh profile | Launch `BLENDER` with empty HOME/XDG directories, enable the addon and reopen the saved scene | Live accepted on the same host |
@@ -155,7 +155,7 @@ Offline coverage includes **23 focused MCP tests and 24 environment checks**, wi
 | OpenCode fresh profile | Link the shared configuration and connect both servers from an empty HOME/XDG profile | Live accepted on the same host; used a separate native service port for the simultaneous test profile |
 | Same-instance stop/start | Verify root recovery and retained shared artifacts after the earlier forced stop | Live accepted: journal recovery completed, zero ext4 error counters, local write/fsync/read passed, 13 prior evidence hashes and three PNG hashes matched; no full offline filesystem audit |
 | Existing desktop session | Use the Editor opened by the user after Hub sign-in | Live Unity MCP operations passed; login was user-confirmed |
-| New workstation | Reuse shared packages/projects on a newly provisioned EC2 host | Not tested; fresh HOME/XDG preparation was checked on art2 |
+| New workstation | Reuse shared packages/projects on a newly provisioned EC2 host | Not tested; fresh HOME/XDG preparation was checked on the existing workstation |
 | Backend not ready | MCP discovery succeeds while ComfyUI starts; backend requests fail until its matching listener is ready | Live observed, then recovered after cold startup; stale, wrong-process and ambiguous locks are also covered offline |
 
 The core-node workload reused the pinned CLI's `EmptyImage → ImageInvert → SaveImage` graph. Its output SHA-256 was `8ddad0529287550d5eeb00af2b059a4eb5c7bfb93353f54458df42bcf9466dbf`. The existing `studio-comfyui-test` SD 1.5 workflow was converted to API format and produced SHA-256 `04952dcd31767c5f2a6f81a8c273d4019e4e05b81a9dd8867077a5b5dac2abc2`. These prove ComfyUI control and output retrieval through MCP; the complete model-driven OpenCode responses above exercised Blender and Unity.

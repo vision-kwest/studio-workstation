@@ -12,7 +12,7 @@ class GpuBootstrapWaitTests(unittest.TestCase):
             if len(checks) < 16:
                 raise ValueError("GPU readiness failed: RES still bootstrapping")
         with patch.object(cli, "gpu_ready", side_effect=ready):
-            cli.wait_gpu_bootstrap("studio-gpu-cli-accept65", "us-east-1",
+            cli.wait_gpu_bootstrap("studio-gpu-test-secondary", "us-east-1",
                                    sleep=lambda _: None)
         self.assertEqual(len(checks), 16)
 
@@ -23,7 +23,7 @@ class GpuBootstrapWaitTests(unittest.TestCase):
             raise ValueError("GPU ownership mismatch")
         with patch.object(cli, "gpu_ready", side_effect=ready):
             with self.assertRaisesRegex(ValueError, "ownership mismatch"):
-                cli.wait_gpu_bootstrap("studio-gpu-cli-accept65", "us-east-1",
+                cli.wait_gpu_bootstrap("studio-gpu-test-secondary", "us-east-1",
                                        sleep=lambda _: None)
         self.assertEqual(len(checks), 1)
 
@@ -31,7 +31,7 @@ class GpuBootstrapWaitTests(unittest.TestCase):
         with patch.object(cli, "gpu_ready",
                           side_effect=ValueError("GPU readiness failed")) as ready:
             with self.assertRaisesRegex(RuntimeError, "workstation expiry remains armed"):
-                cli.wait_gpu_bootstrap("studio-gpu-cli-accept65", "us-east-1",
+                cli.wait_gpu_bootstrap("studio-gpu-test-secondary", "us-east-1",
                                        attempts=3, sleep=lambda _: None)
         self.assertEqual(ready.call_count, 3)
 

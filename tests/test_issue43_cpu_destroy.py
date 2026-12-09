@@ -10,7 +10,7 @@ from workstation_fake import AWS, h
 
 class NativeNonGpuTeardownTests(unittest.TestCase):
     def test_cpu_stop_preserves_disk_and_destroy_deletes_it(self):
-        aws=AWS();cpu=aws.desktop('cpu-edit','cpu');disks=copy.deepcopy(aws.volumes)
+        aws=AWS();cpu=aws.desktop('test-cpu','cpu');disks=copy.deepcopy(aws.volumes)
         aws(h.REGION,'ec2','stop-instances','--instance-ids',cpu['instance'])
         self.assertEqual(aws.volumes,disks)
         cleanup.destroy(aws,Mock(),cpu['stack'],h.REGION,sleep=lambda _:None)
@@ -26,11 +26,11 @@ class NativeNonGpuTeardownTests(unittest.TestCase):
         self.assertTrue(props['PropagateTagsToVolumeOnCreation'])
         self.assertIn(publisher.BOOTSTRAP,props['UserData']['Fn::Base64'])
         self.assertNotIn('dcv',props['UserData']['Fn::Base64'].lower())
-        aws.native_create('publish',body,{'ImageId':'ami-reviewed','InstanceType':'m7i.large',
+        aws.native_create('test-publisher',body,{'ImageId':'ami-reviewed','InstanceType':'m7i.large',
             'InstanceProfileName':'StudioEfsCiPublisher','SubnetId':'subnet-reviewed','DiskSizeGiB':30},
             {'StudioManaged':'true','StudioProfile':'publisher'})
-        selected=inventory.context(aws,h.REGION,'publish')
+        selected=inventory.context(aws,h.REGION,'test-publisher')
         self.assertIsNone(selected['dcv_url'])
-        cleanup.destroy(aws,Mock(),'publish',h.REGION,sleep=lambda _:None)
+        cleanup.destroy(aws,Mock(),'test-publisher',h.REGION,sleep=lambda _:None)
         self.assertFalse(aws.volumes)
         self.assertFalse(any(c[0] in ('iam','scheduler','route53') for c in aws.calls))

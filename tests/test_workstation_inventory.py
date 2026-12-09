@@ -30,8 +30,8 @@ def fixture(name, number, instance_type="g4dn.xlarge", state="running"):
 
 class InventoryTests(unittest.TestCase):
     def setUp(self):
-        data = [fixture("studio-gpu-art", 1), fixture("studio-gpu-ai", 2, "g4dn.2xlarge"),
-                fixture("studio-cpu-dev", 3, "m7i.large", "stopped")]
+        data = [fixture("studio-gpu-test-primary", 1), fixture("studio-gpu-test-secondary", 2, "g4dn.2xlarge"),
+                fixture("studio-cpu-test", 3, "m7i.large", "stopped")]
         self.stacks, self.vms, records = map(list, zip(*data))
         self.resources = {s["StackId"]: [r] for s, r in zip(self.stacks, records)}
         self.vms[1]["PublicIpAddress"] = H.EIP_IP
@@ -56,11 +56,11 @@ class InventoryTests(unittest.TestCase):
         rows = inventory.list_workstations(self.aws, "us-east-1")
         by_name = {row["name"]: row for row in rows}
         self.assertEqual(len(rows), 3)
-        self.assertEqual(by_name["studio-gpu-art"]["dcv_url"], "https://203.0.113.1:8443")
-        self.assertEqual(by_name["studio-gpu-ai"]["dcv_url"], "https://" + H.HOST + ":8443")
-        for name in ("studio-gpu-art", "studio-gpu-ai"):
+        self.assertEqual(by_name["studio-gpu-test-primary"]["dcv_url"], "https://203.0.113.1:8443")
+        self.assertEqual(by_name["studio-gpu-test-secondary"]["dcv_url"], "https://" + H.HOST + ":8443")
+        for name in ("studio-gpu-test-primary", "studio-gpu-test-secondary"):
             self.assertEqual(by_name[name]["profile"], "gpu")
-        self.assertIsNone(by_name["studio-cpu-dev"]["dcv_url"])
+        self.assertIsNone(by_name["studio-cpu-test"]["dcv_url"])
         self.assertEqual(sum(row["hostname_owner"] for row in rows), 1)
         self.assertTrue(all(row["dcv_verified"] is False for row in rows))
         self.assertTrue(all(args[1].startswith("arn:") for _, service, op, args in self.calls
@@ -69,7 +69,7 @@ class InventoryTests(unittest.TestCase):
     def test_stale_stack_remains_visible_without_an_endpoint(self):
         self.vms.pop(0)
         rows = inventory.list_workstations(self.aws, "us-east-1")
-        stale = next(row for row in rows if row["name"] == "studio-gpu-art")
+        stale = next(row for row in rows if row["name"] == "studio-gpu-test-primary")
         self.assertEqual(stale["state"], "missing")
         self.assertIsNone(stale["dcv_url"])
 
@@ -79,21 +79,21 @@ class InventoryTests(unittest.TestCase):
                 self.stacks[0]["Parameters"][1]["ParameterValue"] = instance_type
                 self.vms[0]["InstanceType"] = instance_type
                 row = next(r for r in inventory.list_workstations(self.aws, "us-east-1")
-                           if r["name"] == "studio-gpu-art")
+                           if r["name"] == "studio-gpu-test-primary")
                 self.assertEqual((row["profile"], row["dcv_url"]), ("gpu", "https://203.0.113.1:8443"))
 
     def test_stack_failure_before_ec2_is_not_hidden(self):
         self.stacks[0]["StackStatus"] = "ROLLBACK_COMPLETE"
         self.resources[self.stacks[0]["StackId"]] = []
         row = next(r for r in inventory.list_workstations(self.aws, "us-east-1")
-                   if r["name"] == "studio-gpu-art")
+                   if r["name"] == "studio-gpu-test-primary")
         self.assertEqual(row["state"], "not-created")
         self.assertEqual(row["stack_status"], "ROLLBACK_COMPLETE")
 
     def test_immutable_stack_mismatch_never_advertises_url(self):
         self.vms[0]["Tags"][0]["Value"] += "-replacement"
         row = next(r for r in inventory.list_workstations(self.aws, "us-east-1")
-                   if r["name"] == "studio-gpu-art")
+                   if r["name"] == "studio-gpu-test-primary")
         self.assertEqual(row["state"], "ownership-mismatch")
         self.assertIsNone(row["dcv_url"])
 
@@ -135,10 +135,10 @@ class NamedCliTests(unittest.TestCase):
     def test_named_actions_and_stack_alias_reuse_existing_dispatch(self):
         for action in ("start", "stop", "status", "connect", "destroy", "check-ready", "extend-expiration"):
             extra = ["--additional-minutes", "30"] if action == "extend-expiration" else []
-            for selector in (["studio-cpu-art"], ["--stack", "studio-cpu-art"], ["--name", "studio-cpu-art"]):
+            for selector in (["studio-cpu-test"], ["--stack", "studio-cpu-test"], ["--name", "studio-cpu-test"]):
                 with self.subTest(action=action, selector=selector), mock.patch.object(cli, "command") as command:
                     self.invoke([action, *selector, *extra])
-                    self.assertEqual(command.call_args.args[0].stack, "studio-cpu-art")
+                    self.assertEqual(command.call_args.args[0].stack, "studio-cpu-test")
 
     def test_no_target_never_silently_uses_deleted_default(self):
         for action in ("start", "stop", "status", "connect", "destroy"):

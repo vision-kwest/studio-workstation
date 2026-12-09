@@ -10,7 +10,7 @@ def aws(*args):
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("action",choices=["status","stop","start"])
-    p.add_argument("--stack",default="studio-workstation-cpu-v011")
+    p.add_argument("--stack",required=True)
     p.add_argument("--confirm-instance",help="Required for stop/start; must match resolved instance ID")
     a=p.parse_args()
     r=json.loads(aws("cloudformation","describe-stack-resource","--stack-name",a.stack,"--logical-resource-id","Workstation"))

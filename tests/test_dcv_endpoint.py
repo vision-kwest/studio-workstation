@@ -10,7 +10,7 @@ from runtime import dcv_endpoint as endpoint
 from scripts import studio_workstation_cli as cli
 
 IID = "i-0123456789abcdef0"
-STATE = {"stack": "studio-gpu-art", "instance": IID, "state": "running",
+STATE = {"stack": "studio-gpu-test-primary", "instance": IID, "state": "running",
          "public_ip": "203.0.113.12", "dcv_url": "https://203.0.113.99:8443", "profile": "gpu"}
 
 
@@ -25,7 +25,7 @@ class EndpointTests(unittest.TestCase):
         self.address = {"InstanceId": IID, "Tags": [{"Key": "StudioDcvInstanceId", "Value": IID}]}
 
     def test_every_name_including_legacy_names_can_use_its_current_ip(self):
-        for name in ("studio-gpu-art", "studio-workstation-cpu-v013", "studio-gpu-cli-accept65"):
+        for name in ("studio-gpu-test-primary", "studio-cpu-test", "studio-gpu-test-secondary"):
             result = self.resolve(dict(STATE, stack=name))
             self.assertEqual(result, {"url": "https://203.0.113.12:8443",
                                       "trusted": False, "reachable": True})

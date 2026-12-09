@@ -26,6 +26,7 @@ Extract the working **AWS Research and Engineering Studio (RES) 2026.06** Ubuntu
 12. **Reuse and respect ownership.** Prefer existing OS/AWS/RES capabilities over adapters. Follow the current owner-approved storage model; #96 permits ordinary workstation writes at `/studio` independently of Rez/publishing. Preserve existing shared data. IAM EFS rights are filesystem-wide, not per directory; see [ADR-0001](docs/adr/0001-software-publishing-and-consumption.md).
 13. **Track work before coding.** Search existing issues first; use one issue per meaningful owned outcome, not per helper or test. Record dependencies, evidence, whole-project effort, production/config/test LOC budget, security and live-acceptance gates; source contracts must not be mistaken for live proof.
 14. **Stop on growth, not on necessary checks.** For a simple platform operation, roughly 50+ new production/config LOC triggers explicit simplification review. Count shell, workflow, IAM and infrastructure config too. Do not defend sunk costs or silently expand scope.
+15. **Keep workstation identities out of reusable code.** Resolve workstation targets from explicit input or discovery; never default to a particular deployed workstation. Use synthetic identities in tests and generated or user-selected names in current command examples.
 
 ## Required work order for RES/bootstrap changes
 

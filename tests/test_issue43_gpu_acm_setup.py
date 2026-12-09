@@ -41,7 +41,7 @@ class GrantTests(unittest.TestCase):
             setup._install_grant(self.aws,'i-0ffffffffffffffff')
 
     def test_old_dead_cpu_grant_is_reconciled_only_on_explicit_assignment(self):
-        old='i-0bbfbdc878d3a2320'
+        old='i-00000000000000099'
         policy=setup._policy(setup.SOURCE_ID+':'+old)
         policy['Statement'][0]['Sid']='AssumeOnlyIssue43ExportRoleFromExactCpuEc2Session'
         self.aws.policies[setup.BASE_ROLE][setup.CPU_POLICY]=policy
@@ -85,7 +85,7 @@ class GrantTests(unittest.TestCase):
             self.assertFalse(aws.writes)
 
     def test_permission_denial_is_not_a_missing_previous_instance(self):
-        old='i-0bbfbdc878d3a2320';setup._install_grant(self.aws,old)
+        old='i-00000000000000099';setup._install_grant(self.aws,old)
         def fail(service,action,args):
             if action=='describe-instances' and old in args:raise missing('AccessDenied',action)
         self.aws.before=fail;self.aws.calls=[]
@@ -129,7 +129,7 @@ class GrantTests(unittest.TestCase):
         return call
 
     def test_old_cpu_empty_response_reconciles_only_its_exact_grant(self):
-        old = 'i-0bbfbdc878d3a2320'
+        old = 'i-00000000000000099'
         setup._install_grant(self.aws, old)
         unrelated = copy.deepcopy(self.aws.policies[setup.BASE_ROLE]['UnrelatedEfsRead'])
         before = copy.deepcopy(self.aws.address)
@@ -166,7 +166,7 @@ class GrantTests(unittest.TestCase):
 
     def test_absent_detached_owner_metadata_can_be_released(self):
         from runtime import independent_eip
-        old = 'i-0bbfbdc878d3a2320'
+        old = 'i-00000000000000099'
         setup._install_grant(self.aws, old)
         self.aws.address['Tags'].append({'Key': 'StudioDcvInstanceId', 'Value': old})
         call = self.absent_response(old, {'Reservations': []})

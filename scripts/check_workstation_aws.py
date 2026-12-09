@@ -10,7 +10,7 @@ def aws(*args):
 
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument("--stack",default="studio-workstation-cpu-v011")
+    p.add_argument("--stack",required=True)
     args=p.parse_args()
     resource=json.loads(aws("cloudformation","describe-stack-resource","--stack-name",args.stack,
                             "--logical-resource-id","Workstation"))
