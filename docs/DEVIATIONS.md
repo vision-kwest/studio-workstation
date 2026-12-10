@@ -34,6 +34,38 @@ For every additional deviation, document:
 - **Security and cost effects:**
 - **Reviewer approval and date:**
 
+## Local swap on new desktops (Issue #195)
+
+The owner requested 50 GiB usable swap after a ComfyUI host-memory failure and
+provided a successful 32 GiB incident workaround. New CPU/GPU desktops add a
+local util-linux preparation helper and native systemd oneshot before the existing
+RES installer; GNOME/DCV require that service on subsequent boots. Existing
+workstations and the separate publisher workflow are not retrofitted.
+
+Upstream remains RES `2026.06`, commit
+`1f526a241fb293a29fb018f08ccf81c100c05a42`: the multipart bootstrap template,
+`scripts/virtual-desktop-host/linux/install.sh`, `install_post_reboot.sh` and
+`scripts/common/linux/install_common.sh` retain their installation/reboot logic.
+There is no swap setup in the inspected upstream path. Swap uses no EFS, extra
+AWS resource, IAM grant, package download or change to memory-pressure policy.
+
+The helper prefers property-identified, safely reusable or zero-filled EC2
+instance storage; the fallback is an exclusively created root-EBS file with a
+free-space reserve. Native `blkid`, `mkswap` and `swapon` verify ownership and
+exact usable size, including the header page. Conflicts fail without swapoff or
+resizing. cloud-init's once-per-instance swap does not recover erased NVMe;
+systemd-repart adds partition configuration without removing these safety checks.
+This native comparison is the simplification review for the helper's size.
+
+The renderer gzip/base64-encodes its standalone install command, including exact
+helper sources and the unchanged optional-software script, to stay within EC2's
+16 KiB user-data limit. The region is passed outside the payload for CloudFormation
+substitution; the upstream MIME/bootstrap template remains unchanged. Readiness
+checks swap only where the new service is installed. Tests and
+the implementation PR distinguish source/offline evidence from actual fresh
+desktop, reboot and EC2 stop/start acceptance; the incident workaround alone does
+not establish the new implementation's live acceptance.
+
 ## Shared Comfy default path (Issue #131)
 
 The shipped Comfy template uses name `StudioComfyUI` and path `/studio/apps/comfyui/main/StudioComfyUI`. Deployment uses the existing `--set-default` selector to capture actual registration or manifest metadata. This is a name/path change; the existing helper behavior and RES 2026.06 remain unchanged.

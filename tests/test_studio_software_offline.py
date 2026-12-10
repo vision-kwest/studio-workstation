@@ -5,9 +5,13 @@ import unittest
 from pathlib import Path
 from runtime import render_workstation
 from scripts.studio_workstation_cli import DEFAULT_REZ_SHA256, DEFAULT_REZ_VERSION_ID
+from userdata_helpers import guest_script, standalone_commands
 
 ROOT = Path(__file__).resolve().parents[1]
 BUCKET = "studio-workstation-releases-401233741942-us-east-1"
+
+def embedded_software(data):
+    return guest_script(data, "/usr/local/sbin/studio-software-setup")
 
 class StudioSoftwareContract(unittest.TestCase):
     def test_cpu_gpu_templates_include_default_ssh_with_and_without_rez(self):
@@ -36,10 +40,13 @@ class StudioSoftwareContract(unittest.TestCase):
                         data = resources["Workstation"]["Properties"]["UserData"]["Fn::Base64"]["Fn::Sub"]
                         self.assertLessEqual(len(data.encode()), 16384)
                         subprocess.run(["bash", "-n"], input=data, text=True, check=True)
-                        self.assertLess(data.index('echo "DCV not ready"'),
-                                        data.index("systemctl enable --now ssh.service"))
-                        self.assertLess(data.index("systemctl reload ssh.service"),
-                                        data.index("command -v mount.efs"))
+                        data = standalone_commands(data)
+                        software = embedded_software(data)
+                        self.assertEqual(software, (ROOT / "scripts/setup_workstation_software.sh").read_text())
+                        self.assertLess(software.index('echo "DCV not ready"'),
+                                        software.index("systemctl enable --now ssh.service"))
+                        self.assertLess(software.index("systemctl reload ssh.service"),
+                                        software.index("command -v mount.efs"))
                         self.assertLess(data.index("99_studio-desktop.gschema.override"),
                                         data.index("/bin/bash scripts/virtual-desktop-host/linux/install.sh"))
 
@@ -60,6 +67,7 @@ usermod() { printf 'usermod %s\n' "$*"; return "$GRANT_STATUS"; }
         for profile in ("cpu", "gpu"):
             rendered = render_workstation.render(
                 BUCKET, "releases/v0.1.3/res-2026.06", "workstation", profile)
+            rendered = standalone_commands(rendered)
             start = rendered.index("set -e\nif ! id -u workstation")
             account = rendered[start:rendered.index("cat > /etc/studio-standalone.env", start)]
             for exists in (0, 1):
@@ -79,24 +87,27 @@ usermod() { printf 'usermod %s\n' "$*"; return "$GRANT_STATUS"; }
     def test_shared_storage_is_rendered_without_optional_rez_pin(self):
         for profile in ("cpu", "gpu"):
             user_data = render_workstation.render(BUCKET, "releases/v0.1.3/res-2026.06", "workstation", profile)
+            self.assertLessEqual(len(user_data.encode()), 16384)
+            user_data = standalone_commands(user_data)
             self.assertIn("systemctl start --no-block studio-software-setup.service", user_data)
             self.assertNotIn("cat > /etc/studio-software-release.env", user_data)
             self.assertIn("useradd --uid 2000 --gid 2000", user_data)
             self.assertIn("STUDIO_STANDALONE=true", user_data)
-            self.assertLessEqual(len(user_data.encode()), 16384)
 
     def test_opt_in_is_same_for_cpu_and_gpu_and_does_not_block_dcv(self):
         for profile in ("cpu", "gpu"):
             text = render_workstation.render(BUCKET, "releases/v0.1.3/res-2026.06", "workstation", profile,
                                               "Version_Id.1", "a" * 64)
+            text = standalone_commands(text)
             self.assertIn("systemctl enable studio-software-setup.service", text)
             self.assertIn("systemctl start --no-block studio-software-setup.service", text)
             self.assertIn("RemainAfterExit=yes", text)
             self.assertIn("Restart=on-failure", text)
             self.assertIn("app_installed.lock", text)
-            self.assertIn("linux_vdi_config_host_ready.lock", text)
-            self.assertIn("x-systemd.automount,rw,tls,iam", text)
-            self.assertIn("software/rez/3.4.0/studio-rez-ubuntu2404.tar.gz", text)
+            software = embedded_software(text)
+            self.assertIn("linux_vdi_config_host_ready.lock", software)
+            self.assertIn("x-systemd.automount,rw,tls,iam", software)
+            self.assertIn("software/rez/3.4.0/studio-rez-ubuntu2404.tar.gz", software)
             self.assertLess(text.index("scripts/virtual-desktop-host/linux/install.sh -p false"),
                             text.index("systemctl start --no-block studio-software-setup.service"))
             self.assertNotIn("mount -a", text)
