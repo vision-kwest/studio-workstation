@@ -1,7 +1,14 @@
 import importlib.util
+import json
 from pathlib import Path
+import sys
+import tempfile
 import unittest
-from unittest.mock import Mock, call
+from unittest.mock import Mock, call, patch
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"runtime"))
+from render_workstation import main as render_main
 
 spec=importlib.util.spec_from_file_location("launcher",Path(__file__).resolve().parents[1]/"runtime"/"task7_safe_launcher.py")
 m=importlib.util.module_from_spec(spec)
@@ -28,6 +35,20 @@ class SafeLauncherTests(unittest.TestCase):
             return {"State":"ENABLED","ScheduleExpression":params["ScheduleExpression"],
                     "ScheduleExpressionTimezone":"UTC","Target":params["Target"]}
         self.s.get_schedule.side_effect=readback
+
+    def test_current_packed_renderer_passes_the_same_launch_safety_checks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output=Path(directory)/"gpu.json"
+            argv=["render", "--profile", "gpu", "--bucket", m.BUCKET,
+                  "--prefix", m.TEMPLATE.rsplit("/",1)[0], "--output", str(output)]
+            with patch.object(sys,"argv",argv):
+                render_main()
+            template=json.loads(output.read_text())
+        props=m.validate_template(template)
+        data=props["UserData"]["Fn::Base64"]["Fn::Sub"]
+        self.assertNotIn("STUDIO_STANDALONE=true",data)
+        self.assertIn("/bin/bash -ex /root/bootstrap/studio-standalone-setup.sh 'us-east-1'",m.resolve_userdata(data))
+        self.ec2.run_instances.assert_not_called()
 
     def test_success_schedules_exact_instance_before_return(self):
         result=m.launch(self.ec2,self.s,self.t,30)

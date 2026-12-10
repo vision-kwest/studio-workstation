@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import time
+from render_workstation import unpack_install_command
 
 AMI = "ami-027c98f85b155c2ac"
 REGION = "us-east-1"
@@ -32,9 +33,10 @@ def validate_template(t):
     assert tags["Task7"] == "PR61" and tags["Issue"] == "60"
     u = p["UserData"]["Fn::Base64"]["Fn::Sub"]
     assert "RENDER_OFFLINE" not in u and len(u.encode()) <= 16384
-    assert "installation-scripts.tar.gz" in u and "virtual-desktop.tar.gz" in u
+    commands = unpack_install_command(u)
+    assert "installation-scripts.tar.gz" in u and "virtual-desktop.tar.gz" in commands
     assert "releases/task7-pr61-postreboot-a8ec326/res-2026.06" in u
-    assert "STUDIO_STANDALONE=true" in u and "-g NVIDIA" in u
+    assert "STUDIO_STANDALONE=true" in commands and "-g NVIDIA" in commands
     assert not re.search(r"\$\{(?!AWS::Region|![^}]+\})[^}]+\}", u)
     return p
 

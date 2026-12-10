@@ -380,6 +380,8 @@ def command(args):
             raise ValueError("Use the validated public workstation VPC/subnet")
         if not (30 if args.profile == "publisher" else 60) <= args.disk_size <= 2048:
             raise ValueError("Disk size outside supported range")
+        if args.profile == "cpu" and args.disk_size < 80:
+            raise ValueError("CPU desktops require at least 80 GiB of root disk for 50 GiB swap and OS space")
         if args.profile == "publisher" and (args.rez_version_id or args.rez_sha256):
             raise ValueError("Publisher uses its existing publishing bootstrap, not desktop Rez pins")
         if args.profile == "publisher" and not args.security_group_id:
