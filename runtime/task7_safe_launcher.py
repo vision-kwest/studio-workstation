@@ -6,7 +6,10 @@ import hashlib
 import json
 import re
 import time
-from render_workstation import unpack_install_command
+try:
+    from runtime.render_workstation import unpack_install_command
+except ModuleNotFoundError:  # Direct execution places runtime itself on sys.path.
+    from render_workstation import unpack_install_command
 
 AMI = "ami-027c98f85b155c2ac"
 REGION = "us-east-1"
