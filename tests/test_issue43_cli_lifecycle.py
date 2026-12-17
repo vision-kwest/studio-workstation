@@ -13,6 +13,7 @@ from runtime import dcv_endpoint, independent_eip as eip, pr65_gpu_create as cre
 from runtime import pr65_one_shot_guard as guard, issue43_hostname_handoff as h
 from runtime import workstation_inventory as inventory
 from workstation_fake import AWS, NOW, tags, missing, release_stopped_hostname
+from userdata_helpers import standalone_commands
 
 
 class CliFixture(unittest.TestCase):
@@ -101,7 +102,7 @@ class NamedLifecycleTests(CliFixture):
                     props=self.templates[-1]['Resources']['Workstation']['Properties']
                     if mode=='default':default_props=props
                     if mode=='pinned':self.assertEqual(props,default_props)
-                    data=props['UserData']['Fn::Base64']['Fn::Sub']
+                    data=standalone_commands(props['UserData']['Fn::Base64']['Fn::Sub'])
                     self.assertIn('studio-software-setup.service',data)
                     self.assertIn('sg-058f2babb18747976',props['SecurityGroupIds'])
                     self.assertEqual('cat > /etc/studio-software-release.env' in data,pins is not None)

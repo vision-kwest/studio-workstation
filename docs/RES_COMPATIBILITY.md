@@ -87,3 +87,15 @@ upstream choices. The existing post-ready association uses the packaged Debian
 EFS build functions and their unpinned source selection, with a scoped retry
 workspace and functional helper checks. Rez remains a separate Studio layer.
 See [provenance and deployment gates](../runtime/README.md#res-package-selection-policy--november-25-2026).
+
+## December 2026: local swap (Issue #195)
+
+The standalone renderer installs local swap before calling RES 2026.06 commit
+`1f526a241fb293a29fb018f08ccf81c100c05a42`'s
+`scripts/virtual-desktop-host/linux/install.sh`. Its original common prerequisites,
+`install_post_reboot.sh`, app installation and semaphore/reboot continuation are
+retained. The inspected upstream host path supplies no equivalent swap setup.
+A native systemd oneshot supplies the subsequent-boot ordering that the existing
+always-run cloud-final script alone cannot guarantee before GNOME/DCV. No EFS or
+optional-software prerequisite is introduced. See the
+[swap deviation](DEVIATIONS.md#local-swap-on-new-desktops-issue-195) and PR evidence.

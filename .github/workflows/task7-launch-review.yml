@@ -32,17 +32,19 @@ jobs:
           python3 runtime/render_workstation.py --profile gpu --bucket studio-workstation-releases-401233741942-us-east-1 --prefix releases/task7-pr61-postreboot-a8ec326/res-2026.06 --user workstation --output dist/task7-review/gpu-template.json
           python3 - <<'PY'
           import json, pathlib
+          from runtime.render_workstation import unpack_install_command
           p=pathlib.Path('dist/task7-review/gpu-template.json')
           t=json.loads(p.read_text())
           a=t['Resources']['Workstation']['Properties']
           u=a['UserData']['Fn::Base64']['Fn::Sub']
+          commands=unpack_install_command(u)
           assert len(u.encode()) <= 16384
           assert 'RENDER_OFFLINE' not in u
-          assert 'installation-scripts.tar.gz' in u and 'virtual-desktop.tar.gz' in u
+          assert 'installation-scripts.tar.gz' in u and 'virtual-desktop.tar.gz' in commands
           assert 'releases/task7-pr61-postreboot-a8ec326/res-2026.06' in u
-          assert 'STUDIO_STANDALONE=true' in u
-          assert 'STUDIO_GPU_FAMILIES=g4dn,g5,g6' in u
-          assert 'passwd -l workstation' in u
+          assert 'STUDIO_STANDALONE=true' in commands
+          assert 'STUDIO_GPU_FAMILIES=g4dn,g5,g6' in commands
+          assert 'passwd -l workstation' in commands
           assert a['MetadataOptions']['HttpTokens']=='required'
           assert a['InstanceInitiatedShutdownBehavior']=='terminate'
           assert a['BlockDeviceMappings'][0]['Ebs']['DeleteOnTermination'] is True

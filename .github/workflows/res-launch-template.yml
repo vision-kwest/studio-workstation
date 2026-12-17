@@ -22,20 +22,22 @@ jobs:
           python3 runtime/render_workstation.py --bucket research-engineering-studio-us-east-1 --prefix review-only/2026.06 --user workstation --output /tmp/workstation-rendered.json
           python3 - <<'PY'
           import json,re
+          from runtime.render_workstation import unpack_install_command
           t=json.load(open('/tmp/workstation-rendered.json'))
           p=t['Resources']['Workstation']['Properties']
           u=p['UserData']['Fn::Base64']['Fn::Sub']
+          commands=unpack_install_command(u)
           assert 'cloud_final_modules:' in u
           assert 'scripts-user, always' in u
-          assert 'install.sh -p false' in u
-          assert 'STUDIO_STANDALONE=true' in u
-          assert 'STUDIO_APP_PACKAGE_URI=s3://research-engineering-studio-us-east-1/review-only/2026.06/virtual-desktop.tar.gz' in u
-          assert 'STUDIO_s3://' not in u
-          assert 'STUDIO_GPU_FAMILIES=g4dn,g5,g6' in u
-          assert 'source /etc/studio-standalone.env' in u
-          assert 'install.sh -p false' in u and '-g NONE' in u
-          assert 'groupadd --gid 2000 workstation' in u
-          assert 'useradd --uid 2000 --gid 2000 --create-home' in u and 'passwd -l workstation' in u
+          assert 'install.sh -p false' in commands
+          assert 'STUDIO_STANDALONE=true' in commands
+          assert 'STUDIO_APP_PACKAGE_URI=s3://research-engineering-studio-us-east-1/review-only/2026.06/virtual-desktop.tar.gz' in commands
+          assert 'STUDIO_s3://' not in commands
+          assert 'STUDIO_GPU_FAMILIES=g4dn,g5,g6' in commands
+          assert 'source /etc/studio-standalone.env' in commands
+          assert 'install.sh -p false' in commands and '-g NONE' in commands
+          assert 'groupadd --gid 2000 workstation' in commands
+          assert 'useradd --uid 2000 --gid 2000 --create-home' in commands and 'passwd -l workstation' in commands
           assert 'pre_install_finished.lock' in u
           # Guard against accidentally disabling the escaping logic.
           assert '${!PATH}' in u, "Original shell PATH was not escaped"

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Offline CloudFormation renderer using unchanged RES 2026.06 workstation user data."""
 import argparse
+import base64
+import gzip
 import json
 import re
 from pathlib import Path
-from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 ROOT=Path(__file__).resolve().parent
 REGION=chr(36)+"{AWS::Region}"
@@ -18,6 +19,17 @@ GPU_ARCHIVES={
     "installation-scripts.tar.gz": ("AsJLU_Yt7gAiAV5i_z27HbETTJ7pg2cq", "a468151e178ded6f5c5386e6e41676613c318db63bec995e7b82fb4f627a8752"),
     "virtual-desktop.tar.gz": ("nzyYrLhYAQ.OTFNpFE_xSHPaK06T1V53", "e7686d6240db9062b5ea62f94859bd657de8c1231e8a3ba097704f9faa45d147"),
 }
+
+def install_guest_script(name, destination):
+    """Copy exact local sources; the complete command is compressed below."""
+    source = (ROOT.parent / "scripts" / name).read_text()
+    return f"cat > {destination} <<'STUDIO_GUEST_SCRIPT'\n{source}STUDIO_GUEST_SCRIPT\n"
+
+def unpack_install_command(userdata):
+    """Inspect new packaged commands while accepting previously rendered templates."""
+    match = re.search(r"printf '%s' '([A-Za-z0-9+/=]+)' \| base64 --decode \| gzip --decompress > /root/bootstrap/studio-standalone-setup.sh", userdata)
+    return gzip.decompress(base64.b64decode(match[1], validate=True)).decode() if match else userdata
+
 def archive_sources(bucket, prefix, profile):
     """Select the same archive keys and optional pins for bootstrap and IAM."""
     prefix = prefix.strip("/")
@@ -27,6 +39,7 @@ def archive_sources(bucket, prefix, profile):
                                  ("virtual-desktop.tar.gz", PINNED_GPU_APP_PREFIX if pinned else prefix))}
 
 def render(bucket,prefix,user,profile="cpu",rez_version_id=None,rez_sha256=None):
+    from jinja2 import Environment, FileSystemLoader, StrictUndefined
     if not re.fullmatch(r"[a-z0-9.-]{3,63}",bucket): raise ValueError("bucket")
     if not re.fullmatch(r"[A-Za-z0-9_./-]+",prefix) or ".." in prefix: raise ValueError("prefix")
     if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,30}",user): raise ValueError("user")
@@ -39,7 +52,37 @@ def render(bucket,prefix,user,profile="cpu",rez_version_id=None,rez_sha256=None)
     app_key, app_version, app_sha = archives["virtual-desktop.tar.gz"]
     app="s3://"+bucket+"/"+app_key
     boot="s3://"+bucket+"/"+bootstrap_key
-    command="""set -e
+    command = "set -eo pipefail\n" + install_guest_script("studio_swap.py", "/usr/local/sbin/studio-swap") + """chmod 700 /usr/local/sbin/studio-swap
+cat > /etc/systemd/system/studio-swap.service <<'STUDIO_SWAP_UNIT'
+[Unit]
+Description=Prepare 50 GiB of local workstation swap
+DefaultDependencies=no
+Wants=systemd-udev-trigger.service
+After=systemd-remount-fs.service systemd-udev-trigger.service
+Before=swap.target systemd-user-sessions.service display-manager.service dcvserver.service shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/studio-swap
+TimeoutStartSec=300
+
+[Install]
+WantedBy=swap.target
+STUDIO_SWAP_UNIT
+for unit in gdm3 dcvserver; do
+  install -d -m 0755 /etc/systemd/system/$unit.service.d
+  cat > /etc/systemd/system/$unit.service.d/10-studio-swap.conf <<'STUDIO_SWAP_REQUIRED'
+[Unit]
+Requires=studio-swap.service
+After=studio-swap.service
+STUDIO_SWAP_REQUIRED
+done
+systemctl daemon-reload
+systemctl enable --now studio-swap.service
+"""
+    command+="""set -e
 if ! id -u USERNAME >/dev/null 2>&1; then
   groupadd --gid 2000 USERNAME
   useradd --uid 2000 --gid 2000 --create-home --shell /bin/bash USERNAME
@@ -85,7 +128,7 @@ if test -f /usr/share/glib-2.0/schemas/org.gnome.desktop.session.gschema.xml; th
   glib-compile-schemas /usr/share/glib-2.0/schemas
 fi
 /bin/bash scripts/virtual-desktop-host/linux/install.sh -p false -m vdi-app -g GPUFAMILY -e standalone -n standalone -o USERNAME -d CONSOLE -i standalone-console -a REGION
-""".replace("USERNAME",user).replace("APPURI",app).replace("REGION",REGION).replace("GPUFAMILY",gpu_family).replace(
+""".replace("USERNAME",user).replace("APPURI",app).replace("REGION",'"$1"').replace("GPUFAMILY",gpu_family).replace(
         "APP_VERSION_LINE", "STUDIO_APP_VERSION_ID="+app_version if app_version else "").replace(
         "APP_SHA_LINE", "STUDIO_APP_SHA256="+app_sha if app_sha else "")
     if rez_version_id:
@@ -95,11 +138,8 @@ STUDIO_REZ_SHA256={rez_sha256}
 STUDIO_RELEASE
 chmod 600 /etc/studio-software-release.env
 """
-    script=(ROOT.parent/"scripts/setup_workstation_software.sh").read_text()
-    command += f"""cat > /usr/local/sbin/studio-software-setup <<'STUDIO_SETUP'
-{script}
-STUDIO_SETUP
-chmod 700 /usr/local/sbin/studio-software-setup
+    command += install_guest_script("setup_workstation_software.sh", "/usr/local/sbin/studio-software-setup")
+    command += """chmod 700 /usr/local/sbin/studio-software-setup
 cat > /etc/systemd/system/studio-software-setup.service <<'STUDIO_UNIT'
 [Unit]
 Description=Studio post-DCV shared storage and optional Rez setup
@@ -122,6 +162,14 @@ if test -f /root/bootstrap/semaphore/app_installed.lock; then
   systemctl start --no-block studio-software-setup.service || true
 fi
 """
+    # Keep the unchanged upstream MIME/bootstrap template readable, and compress
+    # the standalone command to stay below EC2's 16 KiB user-data limit. Pass the
+    # region outside the payload so CloudFormation can still substitute it.
+    packed = base64.b64encode(gzip.compress(command.encode(), mtime=0)).decode()
+    command = ("set -eo pipefail\n"
+               "install -m 0700 /dev/null /root/bootstrap/studio-standalone-setup.sh\n"
+               f"printf '%s' '{packed}' | base64 --decode | gzip --decompress > /root/bootstrap/studio-standalone-setup.sh\n"
+               f"/bin/bash -ex /root/bootstrap/studio-standalone-setup.sh '{REGION}'\n")
     env=Environment(loader=FileSystemLoader(str(ROOT/"upstream")),undefined=StrictUndefined,keep_trailing_newline=True)
     userdata=env.get_template("bootstrap_userdata_linux_base_non_substitution.sh.jinja2").render(
         base_os="ubuntu2404",aws_region=REGION,bootstrap_package_uri=boot,

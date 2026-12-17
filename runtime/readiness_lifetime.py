@@ -21,6 +21,8 @@ def managed(selected):
 def checks(gpu):
     checks = ["set -eu", "echo 'Checking RES desktop readiness marker'",
               "test -f /root/bootstrap/semaphore/linux_vdi_config_host_ready.lock",
+              "echo 'Checking provisioned workstation swap'",
+              "if test -f /etc/systemd/system/studio-swap.service; then /usr/local/sbin/studio-swap --check; fi",
               "echo 'Checking GDM and DCV services'",
               "systemctl is-active gdm3 >/dev/null", "systemctl is-active dcvserver >/dev/null",
               "echo 'Checking DCV console session'",

@@ -38,6 +38,44 @@ Use the updated CLI for lifecycle operations on these types. `start`, `stop`,
 `status` and expiration commands discover the deployed type from AWS.
 See [GPU types and BF16](gpu-workstation-profile.md#gpu-types-and-bf16).
 
+### Local workstation swap
+
+New CPU/GPU desktops provision **50 GiB of usable Linux swap** (53,687,091,200
+bytes). The `studio-swap.service` oneshot prepares it before GNOME and DCV;
+those services require successful preparation. SSM remains available for repair.
+This applies to newly created desktops, including `--no-studio-software`, and
+does not resize existing workstations or change the headless publisher profile.
+
+The helper discovers EC2 NVMe instance storage by its model and device properties,
+not a fixed NVMe number. It uses a bounded raw swap area, preserving foreign
+filesystems, partitions, mounted/claimed devices and unrelated data. A new area
+must pass a read-only zero check before formatting; that check can add boot time.
+Owned, correctly sized swap is reused. Reboot retains its header; EC2 stop/start
+can erase instance storage, so the boot service safely prepares it again.
+
+On instance types without EC2 NVMe instance storage, the fallback is
+`/var/lib/studio/swapfile` on the existing encrypted root EBS filesystem, never
+EFS. It consumes 50 GiB plus one header page of local disk space and requires
+16 GiB free after allocation. CPU creation requires at least an 80 GiB root;
+the default remains 100 GiB. No extra volume is allocated. An occupied, undersized
+or ambiguous instance-store device, conflicting swap or insufficient root space
+causes an explicit failure, not a reason to overwrite data or
+silently accept a smaller swap area. No fstab entry or swap area is duplicated.
+
+Inspect the running guest with:
+
+```bash
+swapon --show=NAME,TYPE,SIZE,USED --bytes
+systemctl status studio-swap.service --no-pager
+journalctl -b -u studio-swap.service --no-pager
+sudo /usr/local/sbin/studio-swap --check
+```
+
+Swap provides room for host-memory pressure; it does not add GPU VRAM or promise
+faster processing. Actual fresh-instance reboot/stop/start acceptance is recorded
+in [Issue #195](https://github.com/vision-kwest/studio-workstation/issues/195)
+and its implementation PR, separately from offline checks.
+
 ## Studio environment on the desktop
 
 After the [shared command installation](shared-applications.md#studio-shell-and-application-commands), open a terminal in the DCV desktop and run:

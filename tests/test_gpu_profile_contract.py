@@ -5,6 +5,7 @@ from unittest import mock
 import sys
 import unittest
 from pathlib import Path
+from userdata_helpers import standalone_commands
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"runtime"))
@@ -26,6 +27,7 @@ class GpuProfileContracts(unittest.TestCase):
                 props = resources['BootstrapReadPolicy']['Properties']
                 self.assertEqual(props['RoleName'], 'StudioWorkstationSSMRole')
                 data = resources['Workstation']['Properties']['UserData']['Fn::Base64']['Fn::Sub']
+                data += standalone_commands(data)
                 grants = props['PolicyDocument']['Statement'][:2]
                 self.assertEqual(len(props['PolicyDocument']['Statement']), 5 if profile == 'gpu' else 3)
                 for (name, (key, version, _)), grant in zip(module.archive_sources(
@@ -41,8 +43,8 @@ class GpuProfileContracts(unittest.TestCase):
                         self.assertNotIn('Condition', grant)
 
     def test_gpu_uses_upstream_nvidia_flag(self):
-        cpu=render("studio-release-bucket","releases/v0.1.3/res-2026.06","workstation","cpu")
-        gpu=render("studio-release-bucket","releases/v0.1.3/res-2026.06","workstation","gpu")
+        cpu=standalone_commands(render("studio-release-bucket","releases/v0.1.3/res-2026.06","workstation","cpu"))
+        gpu=standalone_commands(render("studio-release-bucket","releases/v0.1.3/res-2026.06","workstation","gpu"))
         self.assertIn("-g NONE -e standalone",cpu)
         self.assertIn("-g NVIDIA -e standalone",gpu)
         self.assertIn("scripts/virtual-desktop-host/linux/install.sh",gpu)
@@ -76,7 +78,7 @@ class GpuProfileContracts(unittest.TestCase):
                              ["g4dn.xlarge", "g4dn.2xlarge", "g5.xlarge", "g6.xlarge"])
             self.assertEqual(t["Parameters"]["InstanceType"]["Default"], "g4dn.xlarge")
             self.assertNotIn("Task7", {tag["Key"] for tag in p["Tags"]})
-            self.assertIn("-g NVIDIA", p["UserData"]["Fn::Base64"]["Fn::Sub"])
+            self.assertIn("-g NVIDIA", standalone_commands(p["UserData"]["Fn::Base64"]["Fn::Sub"]))
 
 
     def test_native_volume_tag_propagation_and_disposal(self):
@@ -157,6 +159,7 @@ class GpuProfileContracts(unittest.TestCase):
     def test_pinned_gpu_bootstrap_and_app_archive(self):
         from render_workstation import GPU_ARCHIVES, PINNED_GPU_BUCKET, PINNED_GPU_PREFIX
         data = render(PINNED_GPU_BUCKET, PINNED_GPU_PREFIX, "workstation", "gpu")
+        data += standalone_commands(data)
         for version, digest in GPU_ARCHIVES.values():
             self.assertIn(version, data)
             self.assertIn(digest, data)
@@ -168,6 +171,7 @@ class GpuProfileContracts(unittest.TestCase):
     def test_scoped_gpu_renders_independently_pinned_split_archive_urls(self):
         from render_workstation import GPU_ARCHIVES, PINNED_GPU_BUCKET, PINNED_GPU_PREFIX, PINNED_GPU_APP_PREFIX
         data = render(PINNED_GPU_BUCKET, PINNED_GPU_PREFIX, "workstation", "gpu")
+        data += standalone_commands(data)
         boot = "s3://" + PINNED_GPU_BUCKET + "/" + PINNED_GPU_PREFIX + "/installation-scripts.tar.gz"
         app = "s3://" + PINNED_GPU_BUCKET + "/" + PINNED_GPU_APP_PREFIX + "/virtual-desktop.tar.gz"
         self.assertIn(boot, data)
