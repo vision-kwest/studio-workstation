@@ -57,8 +57,10 @@ class _Reporter:
         with self.lock:
             self._write(event)
 
-    def update(self, label):
+    def update(self, label, *, reset=False):
         with self.lock:
+            if reset:
+                self.last, self.observed_at, self.observations = "not observed", None, {}
             if label != self.stage:
                 self.stage = label
                 self._write("progress")
@@ -107,9 +109,54 @@ def operation(action, scope, *, enabled=True, interval=10):
         _current.reset(token)
 
 
-def stage(label):
+def enabled():
+    return _current.get() is not None
+
+
+def stage(label, *, reset=False):
     if reporter := _current.get():
-        reporter.update(label)
+        reporter.update(label, reset=reset)
+
+
+def stack_label(stack):
+    name = stack.split("/")[1] if stack.startswith("arn:") and "/" in stack else stack
+    name = re.sub(r"[^A-Za-z0-9-]", "?", name)[:128]
+    reporter = _current.get()
+    safety = name.startswith("studio-expiry-") and (reporter is None or name != reporter.scope)
+    return ("safeguards stack " if safety else "workstation stack ") + name
+
+
+def stack_events(stack, response):
+    """Render the latest matching events; AWS returns them newest first."""
+    reporter = _current.get()
+    if reporter is None:
+        return
+    if response is None:
+        reporter.emit("CloudFormation observation unavailable; native waiter continues")
+        return
+    events = response["StackEvents"]
+    if not isinstance(events, list) or any(not isinstance(event, dict) for event in events):
+        raise ValueError("Unexpected CloudFormation event response")
+    matching = [e for e in events if isinstance(e, dict) and
+                (e.get("StackId") == stack or not stack.startswith("arn:") and e.get("StackName") == stack)]
+    latest = [next((e for e in matching if e.get("ResourceType") == kind and
+                   e.get("LogicalResourceId") == (e.get("StackName") if kind == "AWS::CloudFormation::Stack" else "Workstation")), {})
+              for kind in ("AWS::CloudFormation::Stack", "AWS::EC2::Instance")]
+    values = []
+    for label, event in zip(("stack", "Workstation"), latest):
+        state = event.get("ResourceStatus")
+        if state not in _STATES:
+            continue
+        values.append(label + "=" + state)
+        if state.endswith("FAILED") and event.get("ResourceStatusReason"):
+            reason = " ".join(re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", str(event["ResourceStatusReason"])).split())[:400]
+            values.append("reason=" + reason)
+    if latest[1].get("ResourceStatus") == "CREATE_COMPLETE" and latest[0].get("ResourceStatus") in ("CREATE_IN_PROGRESS", "CREATE_COMPLETE"):
+        values.append("EC2 instance created; desktop readiness unverified")
+    elif latest[1].get("ResourceStatus") == "CREATE_IN_PROGRESS":
+        values.append("EC2 allocation unconfirmed")
+    if values:
+        reporter.observed("cloudformation[" + stack_label(stack) + "]", "; ".join(values))
 
 
 def checkpoint(label):
@@ -138,7 +185,11 @@ def observe(service, response):
     if service == "ssm":
         values = [response.get("Status"), response.get("Command", {}).get("Status")]
     elif service == "cloudformation":
-        values = [s.get("StackStatus") for s in response.get("Stacks", [])]
+        for item in response.get("Stacks", []):
+            if item.get("StackStatus") in _STATES:
+                target = item.get("StackId") or item.get("StackName")
+                reporter.observed("cloudformation[" + stack_label(target) + "]" if target else service,
+                                  item["StackStatus"])
     elif service == "ec2":
         values = [i.get("State", {}).get("Name") for r in response.get("Reservations", [])
                   for i in r.get("Instances", [])]
