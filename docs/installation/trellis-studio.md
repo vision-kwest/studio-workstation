@@ -30,7 +30,7 @@ OPENCODE mcp list
 
 For a headless session use `TRELLIS --no-browser`. The UI and REST API use 127.0.0.1 port 7860. The HTTP MCP endpoint uses port 7861 at /mcp. OpenCode runs the separate stdio bridge through `TRELLIS mcp`. Restart OpenCode after registering. Its first listing may still be pending. Check `studio_status` and `list_profiles` before queuing work.
 
-The optional High Detail GUI workflow has separate requirements. The base Linux worker can process one image directly. Choose a fresh output directory under an existing project. The worker runs outside the Studio queue, so keep the queue idle.
+The optional High Detail GUI workflow has separate requirements. On the tested A10G installation, `list_profiles` reported no available generation profiles. The base Linux worker can still process one image directly. Choose a fresh output directory under an existing project. The worker runs outside the Studio queue, so keep the queue idle.
 
 ```bash
 TRELLIS generate "$HOME/reference.png" /studio/projects/example/first-pass
@@ -40,9 +40,10 @@ The starting preset uses 512 resolution, 12 steps, seed 42, a 60,000 triangle ta
 
 Import model.glb in Workshop or use the [MCP tools](mcp.md) in order.
 
-1. Call `upload_source` with the absolute GLB path and pass its upload ID to `import_model`.
-2. Wait for `get_model` to report completion. Confirm automatic rigging is available, call `rig_model` and poll the returned model ID.
-3. Use `export_models` and `get_export`. Save the exported GLB in your project. Inspect the mesh, joints, skin weights and deformation in Blender before using it in animation.
+1. Call `upload_source` with the absolute GLB path in `file_path`. Pass the upload ID to `import_model` in `source.upload_id`.
+2. Poll `get_model` until the import finishes. Confirm automatic rigging is available. Call `rig_model` with the imported `model_id` and `settings.automatic` set to true. Poll the new model ID until its state is `done`.
+3. Call `export_models` with the rigged ID in `package.ids` and `package.target` set to `glb`. Pass the export ID to `get_export` and fetch its `download_url` when ready. Even a single model arrives as a ZIP. Save the enclosed `model.glb` under a distinct name on EFS.
+4. Inspect the mesh, joints, skin weights and deformation in Blender. The default automatic rig export contains no animation clips.
 
 ## Storage and recovery
 
