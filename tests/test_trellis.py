@@ -116,6 +116,26 @@ echo "$1 $TRELLIS_API_URL"''')
         self.invoke(self.launcher, "generate", image, job, status=1)
         self.assertEqual((job / "input.png").read_bytes(), b"png")
 
+    def test_generate_resolution_presets(self):
+        self.invoke(self.install)
+        image = self.current.parent / "reference.png"
+        image.write_bytes(b"png")
+        for resolution, triangles, texture in [(512, 60000, 1024), (1024, 250000, 2048)]:
+            job = image.parent / str(resolution)
+            self.invoke(self.launcher, "generate", image, job, str(resolution))
+            settings = json.loads((job / "settings.json").read_text())
+            self.assertEqual((settings["resolution"], settings["triangles"], settings["texture_size"],
+                              settings["seed"], settings["steps"]), (resolution, triangles, texture, 42, 12))
+
+    def test_invalid_resolution_leaves_no_job(self):
+        self.invoke(self.install)
+        job = self.current.parent / "invalid"
+        image = job.with_suffix(".png")
+        image.write_bytes(b"png")
+        for args in [("2048",), ("",), ("1024", "extra")]:
+            self.invoke(self.launcher, "generate", image, job, *args, status=2)
+            self.assertFalse(job.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

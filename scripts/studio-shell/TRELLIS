@@ -18,17 +18,23 @@ case ${1:-} in
     exec "$root/.mcp-venv/bin/python" "$root/trellis_mcp.py" ;;
   generate)
     # The base Linux installer supplies worker.py, separate from the optional GUI profiles.
-    [[ $# == 3 && -f $2 && -f $root/engine/.studio-source.json ]] || {
-      echo 'TRELLIS generate IMAGE NEW_DIRECTORY requires a full installation.' >&2; exit 2;
+    [[ ( $# == 3 || $# == 4 ) && -f $2 && -f $root/engine/.studio-source.json ]] || {
+      echo 'TRELLIS generate IMAGE NEW_DIRECTORY [512|1024] requires a full installation.' >&2; exit 2;
     }
+    resolution=${4-512}
+    case $resolution in
+      512)  triangles=60000;  texture=1024 ;;
+      1024) triangles=250000; texture=2048 ;;
+      *) echo 'Choose resolution 512 or 1024.' >&2; exit 2 ;;
+    esac
     mkdir -m700 -- "$3"
     cp -- "$2" "$3/input.png"
-    cat > "$3/settings.json" <<'JSON'
-{"name":"Studio model","height_m":1.7,"seed":42,"resolution":512,"triangles":60000,"texture_size":1024,"steps":12,"remove_bg":true}
+    cat > "$3/settings.json" <<JSON
+{"name":"Studio model","height_m":1.7,"seed":42,"resolution":$resolution,"triangles":$triangles,"texture_size":$texture,"steps":12,"remove_bg":true}
 JSON
     exec "$root/.venv/bin/python" -u "$root/worker.py" "$(realpath -- "$3")" ;;
   stop) exec bash "$root/stop-studio.sh" ;;
   verify) shift; exec bash "$root/install-studio.sh" --verify-only "$@" ;;
   ''|--no-browser) exec bash "$root/start-studio.sh" "$@" ;;
-  *) echo 'Usage: TRELLIS [--no-browser | stop | mcp | verify | generate IMAGE NEW_DIRECTORY]' >&2; exit 2 ;;
+  *) echo 'Usage: TRELLIS [--no-browser | stop | mcp | verify | generate IMAGE NEW_DIRECTORY [512|1024]]' >&2; exit 2 ;;
 esac

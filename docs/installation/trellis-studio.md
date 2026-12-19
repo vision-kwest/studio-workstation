@@ -34,9 +34,10 @@ The optional High Detail GUI workflow has separate requirements. On the tested A
 
 ```bash
 TRELLIS generate "$HOME/reference.png" /studio/projects/example/first-pass
+TRELLIS generate "$HOME/reference.png" /studio/projects/example/detail-pass 1024
 ```
 
-The starting preset uses 512 resolution, 12 steps, seed 42, a 60,000 triangle target, a 1024 texture and a nominal height of 1.7 m. The directory contains the input, settings, status and, on success, model.glb and result.json. Verify the scale before production use. Additional views are useful for visual checks. This command uses a single input.
+Choose one command per run. The default `512` preset targets 60,000 triangles with a 1024 × 1024 texture. The `1024` preset targets 250,000 triangles with a 2048 × 2048 texture. Both use 12 steps, seed 42 and a nominal height of 1.7 m. The directory contains the input, settings, status and, on success, model.glb and result.json. Verify the scale before production use. Additional views are useful for visual checks. This command uses a single input.
 
 Import model.glb in Workshop or use the [MCP tools](mcp.md) in order.
 
