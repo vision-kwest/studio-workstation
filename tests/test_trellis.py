@@ -67,9 +67,12 @@ echo "$1 $TRELLIS_API_URL"''')
         return result.stdout.strip()
 
     def test_license_requires_explicit_opt_in_and_models_are_shared(self):
-        for args in ([], ["--accept-dinov3-license"]):
+        prompt = self.invoke(self.install, status=23, FAIL_INSTALL="23")
+        self.assertEqual(prompt.splitlines()[0], "install --no-launch")
+        for args in (["--workshop-only"], ["--accept-dinov3-license"]):
             output = self.invoke(self.install, *args)
             self.assertEqual(output.splitlines()[0], " ".join(["install", "--no-launch", *args]))
+        self.assertEqual(self.invoke(self.install).splitlines()[0], "install --verify-only")
         self.assertTrue((self.current / "models").samefile(self.models / "models"))
         self.assertTrue((self.current / "UniRig/models").samefile(self.models / "unirig"))
 

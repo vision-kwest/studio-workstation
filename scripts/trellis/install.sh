@@ -47,7 +47,13 @@ if [[ ${1:-} != --workshop-only ]]; then
     exit 1
   }
 fi
-bash install-studio.sh --no-launch "$@"
+# A completed GPU build can leave less free space than upstream's fresh-build minimum.
+if [[ -f .studio-gpu-verified ]]; then
+  bash install-studio.sh --verify-only
+else
+  bash install-studio.sh --no-launch "$@"
+  if [[ ${1:-} != --workshop-only ]]; then touch .studio-gpu-verified; fi
+fi
 ln -sT "$revision" "$base/.current.$$"
 mv -Tf "$base/.current.$$" "$base/current"
 install -m755 "$here/../studio-shell/TRELLIS" /studio/bin/.TRELLIS.$$
