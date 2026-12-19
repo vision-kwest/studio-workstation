@@ -8,10 +8,11 @@ This is the operator entry point for shared GUI and developer applications on Ub
 | VS Code | [Shared extensions and sandbox](vscode.md) |
 | Unity | [Hub, Editor, Android, SSH and local cache](unity.md) |
 | ComfyUI | [Desktop, standalone instances and models](comfyui.md) |
+| TRELLIS Studio | [Image to 3D, UniRig and MCP](trellis-studio.md) |
 | Ollama | [Server, shared models and Modelfiles](ollama.md) |
 | OpenCode | [Shared configuration and Ollama discovery](opencode.md) |
 | DaVinci Resolve | [GPU, local setup and backups](davinci-resolve.md) |
-| MCP application control | [Blender, ComfyUI and Unity through OpenCode/Ollama](mcp.md) |
+| MCP application control | [Blender, ComfyUI, TRELLIS and Unity through OpenCode/Ollama](mcp.md) |
 
 ## Shared installation pattern
 

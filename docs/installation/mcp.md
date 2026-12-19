@@ -1,4 +1,4 @@
-# MCP control for Blender, ComfyUI and Unity
+# MCP control for Blender, ComfyUI, TRELLIS Studio and Unity
 
 [Issue #184](https://github.com/vision-kwest/studio-workstation/issues/184) connects the installed creative applications to OpenCode. OpenCode owns the MCP connections and executes tool calls; Ollama serves the selected model. No separate MCP installation inside Ollama is required.
 
@@ -15,7 +15,7 @@ OPENCODE --version
 bash scripts/mcp/install.sh
 ```
 
-The installer detects `/studio/apps/blender/current/blender` and `/studio/apps/comfy-desktop/current/Comfy-Desktop.AppImage`, stages MCP packages for the available apps under `/studio/apps/mcp`, and registers their global OpenCode connections. It skips missing applications. It does not install Blender, Comfy Desktop, Unity Editor, models or project assets.
+The installer detects `/studio/apps/blender/current/blender` and `/studio/apps/comfy-desktop/current/Comfy-Desktop.AppImage`, stages their MCP packages under `/studio/apps/mcp` and registers their global OpenCode connections. It also registers the built-in TRELLIS Studio bridge when `/studio/bin/TRELLIS` is executable. It skips missing applications and leaves installation of the apps, models and project assets to their respective setup steps.
 
 Unity needs one additional setup operation for each project. Save and close that project's Editor, then supply the real project path:
 
@@ -39,6 +39,7 @@ OpenCode's `/mcps` view also shows server state. A successful MCP connection est
 |---|---|---|---|
 | Blender | `studio-blender` | `mcp-for-blender==2.4.0` and its bundled addon | `BLENDER` enables the addon for that session |
 | ComfyUI | `studio-comfy` | Official `comfy-mcp==0.11.0` and `comfy-cli==1.29.0` | Start the selected existing backend through `COMFY` |
+| TRELLIS Studio | `studio-trellis` | Upstream `trellis_mcp.py` over stdio via `TRELLIS mcp` | Start `TRELLIS` before calling tools |
 | Unity | `studio-unity` in each project's config | Existing Unity CLI `1.0.0`, project package `com.unity.pipeline` `1.0.1` | Open the prepared project in its Editor |
 
 Blender's package requires MCP Python SDK **1.x**; the selected Comfy MCP uses SDK **2.x**. They have separate virtual environments with full resolved versions in [blender-requirements.txt](../../scripts/mcp/blender-requirements.txt) and [comfy-requirements.txt](../../scripts/mcp/comfy-requirements.txt). Do not install either bridge into ComfyUI's model environment or Blender's bundled Python. Launching OpenCode does not upgrade packages.
@@ -98,6 +99,18 @@ The MCP package and its CLI live in their own environment and point at the exist
 For a first check, call `server_info`, inspect the live nodes/models and submit an API-format export of a small workflow that already runs successfully through Desktop. Confirm the returned job, completion state and actual output file. Available node types and model filenames come from that installation; an MCP connection does not make missing models or custom nodes available. Local control needs no Comfy Cloud account or extra ComfyUI custom node solely for MCP.
 
 Desktop selection remains managed by the [ComfyUI guide](comfyui.md). After changing the selection, ensure exactly one matching backend is ready before issuing new commands.
+
+## TRELLIS Studio
+
+After [installing TRELLIS Studio and UniRig](trellis-studio.md), use the following command to register just this bridge with OpenCode. It uses the usual OpenCode wrapper and config backups and skips Blender, ComfyUI and Unity setup.
+
+```bash
+bash scripts/mcp/install.sh --trellis-only
+TRELLIS
+OPENCODE mcp list
+```
+
+The shared registration starts a local stdio process on each workstation. The workstation where you run OpenCode needs its own TRELLIS runtime. Call `studio_status` and `list_profiles` to check the local application. Verify generation and rigging separately by inspecting a completed model and its exported skeleton. See the [upstream MCP workflow](https://github.com/yoslo59/TRELLIS-Studio/blob/a77d36153206d176a4540a1746c7c87e1a93d11e/docs/MCP.md#tool-workflow).
 
 ## Unity
 

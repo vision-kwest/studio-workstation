@@ -58,8 +58,8 @@ class McpInstallerTests(unittest.TestCase):
         self.env = {"PATH": f"{self.root}/bin:/usr/bin:/bin", "MCP_TEST_LOG": str(self.log),
                     "XDG_CONFIG_HOME": str(self.root / "private")}
 
-    def invoke(self):
-        return subprocess.run(["bash", str(self.script)], env=self.env, capture_output=True,
+    def invoke(self, *args):
+        return subprocess.run(["bash", str(self.script), *args], env=self.env, capture_output=True,
                               text=True, timeout=15)
 
     def calls(self):
@@ -69,6 +69,32 @@ class McpInstallerTests(unittest.TestCase):
         executable(self.target / "venv/bin/python")
         (self.target / "addon.py").write_text("existing addon\n")
         self.current.symlink_to(self.target.name)
+
+    def test_trellis_only_requires_launcher_before_modifying_config(self):
+        result = self.invoke("--trellis-only")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("TRELLIS Studio launcher", result.stderr)
+        self.assertFalse(list(self.studio.rglob("*.before-studio-mcp.*")))
+        self.assertEqual(self.calls(), [])
+
+    def test_trellis_only_registers_stdio_without_other_app_changes(self):
+        launcher = self.studio / "bin/TRELLIS"
+        executable(launcher)
+        executable(self.studio / "apps/comfy-desktop/current/Comfy-Desktop.AppImage")
+        result = self.invoke("--trellis-only")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls(), [
+            ["opencode", "mcp", "add", "studio-trellis", "--global", "--", str(launcher), "mcp"]
+        ])
+        self.assertFalse(self.target.exists())
+        self.assertFalse((self.studio / "bin/BLENDER").exists())
+
+    def test_default_registers_trellis_alongside_blender_when_installed(self):
+        executable(self.studio / "bin/TRELLIS")
+        result = self.invoke()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual({call[3] for call in self.calls() if call[0] == "opencode"},
+                         {"studio-trellis", "studio-blender"})
 
     def test_root_and_nested_configs_stop_before_package_or_config_writes(self):
         nested = self.config.parent / ".opencode/opencode.jsonc"
@@ -128,7 +154,7 @@ class McpInstallerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual([call for call in self.calls() if call[0] != "opencode"],
                          [["python", "-m", "pip", "check"]])
-        self.assertTrue(any(call[0] == "opencode" for call in self.calls()))
+        self.assertEqual([call[3] for call in self.calls() if call[0] == "opencode"], ["studio-blender"])
         self.assertEqual(before, {path: path.read_bytes() for path in self.target.rglob("*") if path.is_file()})
 
     def test_incomplete_or_different_active_lock_preserves_environment(self):

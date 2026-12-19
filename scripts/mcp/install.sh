@@ -3,9 +3,13 @@
 set -euo pipefail
 source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 unity_project=
-if (( $# )); then
+trellis=/studio/bin/TRELLIS
+[[ -f $trellis && -x $trellis ]] || trellis=
+if [[ $# == 1 && $1 == --trellis-only ]]; then
+  [[ -n $trellis ]] || { echo 'Install the TRELLIS Studio launcher first.' >&2; exit 1; }
+elif (( $# )); then
   if [[ $# != 2 || $1 != --unity-project ]]; then
-    echo 'Usage: bash scripts/mcp/install.sh [--unity-project PATH]' >&2
+    echo 'Usage: bash scripts/mcp/install.sh [--unity-project PATH | --trellis-only]' >&2
     exit 2
   fi
   unity_project=$2
@@ -87,6 +91,15 @@ register() {
   done
 }
 
+if [[ -n $trellis ]]; then
+  register studio-trellis -- "$trellis" mcp
+  if [[ ${1:-} == --trellis-only ]]; then
+    echo 'TRELLIS registered. Start TRELLIS, then use OPENCODE mcp list.'
+    exit 0
+  fi
+else
+  echo 'Skipping TRELLIS Studio: launcher is absent or not executable.'
+fi
 if [[ -x /studio/apps/blender/current/blender ]]; then
   install_environment blender 2.4.0
   backup "$base/blender/blender-prepare.py"
